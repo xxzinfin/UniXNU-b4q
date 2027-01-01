@@ -1,0 +1,3 @@
+*.patch -text -whitespace
+*.command text eol=lf
+*.sh text eol=lf

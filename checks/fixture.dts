@@ -1,0 +1,5 @@
+/dts-v1/;
+/ {
+    compatible = "offline,fixture";
+    chosen { demo32 = <0x1234>; demo64 = <1 0x23456789>; };
+};

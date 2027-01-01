@@ -1,0 +1,9 @@
+Subject — Galaxy Z Flip4 SM-F7210, Android 14 build F7210ZCS5FXE5, kernel source request
+
+Hello Samsung Open Source team,
+
+I am looking for the corresponding open-source kernel and vendor module sources for the Galaxy Z Flip4 (SM-F7210, b4q), Android 14 build F7210ZCS5FXE5. The kernel release is 5.10.198-android12-9-1522771-abF7210ZCS5FXE5. The compiler version shown by the device is Android Clang 12.0.5, build 7284624, r416183b.
+
+Could you please point me to the relevant release archive, or let me know which published archive covers this build? I am particularly interested in the B4Q kernel configuration and build instructions, the MSM display sources with both Samsung B4 panel drivers, the USB Type-C manager and the MAX77705 driver. If available, a reference to the corresponding module build configuration and Module.symvers would also be helpful.
+
+Thank you.

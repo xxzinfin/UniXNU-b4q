@@ -1,0 +1,26 @@
+# Sources, credits and licensing · 来源与许可
+
+This is an independent integration project. Each link below identifies the original source. Forks under xxzinfin preserve GitHub lineage. They do not imply upstream review or collaboration.
+
+## Direct base and hardware references
+
+| Source and version | Use in this project |
+| --- | --- |
+| [a414339491-source/xiaomi-pad6max-macos · e2a7c89](https://github.com/a414339491-source/xiaomi-pad6max-macos/tree/e2a7c895f39b3beb2853afc6fcd0fd52752d90cc) | Direct base for the [Flip4 branch](https://github.com/xxzinfin/xiaomi-pad6max-macos/tree/port/yudi-to-b4q). We added the B4Q build, simulation and inner-panel diagnostic sources and factored out prelink command construction. Compare the [34-file diff](patches/yudi-b4q-inner.patch). [MIT](LICENSES/Yudi.txt) and [directory-specific notices](LICENSES/Yudi-NOTICE.txt) apply. |
+| [vizPilot/ios-b4q · e371bdc](https://github.com/vizPilot/ios-b4q/tree/e371bdc41085e45f8f65d2e97eaf2fe69c9e1cce) · [fork](https://github.com/xxzinfin/ios-b4q) | B4Q board documentation, boot shim, UFS, framebuffer and handoff references. The [upstream SM-F721B iOS 16 hardware results](https://github.com/vizPilot/ios-b4q/blob/e371bdc41085e45f8f65d2e97eaf2fe69c9e1cce/NOTES.md#L724-L789) belong to that project. Our macOS experiment ran in QEMU. [MIT notice](LICENSES/ios-b4q.txt). |
+| [yzddmr6/TurnipMetal · 0ed185c](https://github.com/yzddmr6/TurnipMetal/tree/0ed185c6b13607e8f5697b3bb485465b33c7b031) · [fork](https://github.com/xxzinfin/TurnipMetal) | GPU architecture reference. Host work uses a [separate revision · 20f5184](https://github.com/yzddmr6/TurnipMetal/tree/20f51840c8c2849e208c6e60def9065c5ec51d14) and [blob IDs](host-files.lock). The Yudi A730 adaptation is applied to a local copy by [the lab test](tools/test_macos.py). [Top-level notice](LICENSES/TurnipMetal.txt) and per-file licenses apply. |
+| [Project-Silicium/Mu-Silicium · 321113c](https://github.com/Project-Silicium/Mu-Silicium/tree/321113c0b9f06e6496dd957f96f614dba3b429a1/Platforms/Samsung/b4qPkg) | Cross-check for board and display reservations. Bootloader compatibility remains unverified. No firmware bundled. |
+| [yanzihan/android_kernel_samsung_sm8475 · 2199326](https://github.com/yanzihan/android_kernel_samsung_sm8475/tree/21993266e002bff3a022c5344f2f79bfed33f79e/drivers/input/sec_input/stm_fst2ca78y_i2c) | STM FST2CA78Y event layout, transaction order and types. Our portable event decoder is implemented separately. |
+| [yanzihan/android_kernel_samsung_b4q · bbfd76c](https://github.com/yanzihan/android_kernel_samsung_b4q/tree/bbfd76cc69941008b14d6fad932182b96762a932) | Android display and Type-C experiments. [Trace patch](external-display/b4q-dp-trace.patch), [input IDs](external-display/files.lock), [kernel source comparisons](external-display/source-check.md). The affected kernel files retain their own terms. |
+
+## Code used by the diagnostics
+
+* [ArmSmmu4K](third_party/ArmSmmu4K) contains three unmodified [TurnipMetal files](https://github.com/yzddmr6/TurnipMetal/tree/20f51840c8c2849e208c6e60def9065c5ec51d14/kernel/ArmSmmu4K). Its [MIT license](third_party/ArmSmmu4K/LICENSE) and [origin record](third_party/ArmSmmu4K/LICENSE.license) credit [lenzhang/UniXNU-xiaomipad8pro](https://github.com/lenzhang/UniXNU-xiaomipad8pro/tree/5ba8df86d8957842d5f6e7a26b22b492b1e2746e).
+* [AdrenoPM4](third_party/AdrenoPM4) contains the parser and header from [UniXNU/AdrenoPM4 · 282606b](https://github.com/UniXNU/AdrenoPM4/tree/282606b528b2595bc4274ea7490b62b323f35a5f) with the [MIT license](third_party/AdrenoPM4/LICENSE).
+* [Chengdong-Yu/UniXNU-pong · ee0038f](https://github.com/Chengdong-Yu/UniXNU-pong/blob/ee0038f967c3ac83ebe11e7ee1d5511938a2f635/drivers/NativeUfs/RootLayout.h) supplies RootLayout.h. [TianoCore EDK II · edk2-stable202505](https://github.com/tianocore/edk2/blob/edk2-stable202505/MdePkg/Include/Protocol/BlockIo.h) supplies BlockIo.h. Both retain BSD-2-Clause-Patent notices alongside the headers in the [port](https://github.com/xxzinfin/xiaomi-pad6max-macos/tree/db526459ddff34bf8a5f358d0e4f909244585a6e/b4q/inner) and in the patch.
+
+## Full lab build inputs
+
+[UniXNU/UniXNU · 6a8a363](https://github.com/UniXNU/UniXNU/tree/6a8a3639b16b2bae452034e3701b03d8d9a4b111) supplies profiles and platform changes for [Apple XNU 12377.121.6](https://github.com/apple-oss-distributions/xnu/tree/ac9718fb1af618d5ce8678d0dc6e8a58f252216f). [DarwinBoot and dtc](phase4/deps.lock), [the device-tree subset](phase4/adt-files.lock), [SDK and driver inputs](phase4/ef/README.md), [XnuPrelink, VerifiedRoot and supporting components](bringup/README.md) are documented separately. [sources.lock](sources.lock) pins the reference repositories. See the [port build notes](https://github.com/xxzinfin/xiaomi-pad6max-macos/blob/db526459ddff34bf8a5f358d0e4f909244585a6e/b4q/README.md) for libpthread and Apple build inputs.
+
+Original licenses, SPDX identifiers and notices govern the respective upstream files. No blanket license is granted here for otherwise unlicensed material. The linked projects retain their authorship. This repository distributes no Apple system images, extracted Samsung firmware, device backups or signing keys.

@@ -1,0 +1,4 @@
+[submodule "sources/b4q-macos"]
+	path = sources/b4q-macos
+	url = https://github.com/xxzinfin/xiaomi-pad6max-macos.git
+	branch = port/yudi-to-b4q

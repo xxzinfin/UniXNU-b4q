@@ -1,0 +1,21 @@
+/dts-v1/;
+/ {
+    compatible = "b4q,qemu-test";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    chosen {};
+    memory@40000000 {
+        device_type = "memory";
+        reg = <0 0x40000000 0 0x30000000>;
+    };
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        framebuffer@42000000 {
+            label = "cont_splash_region";
+            reg = <0 0x42000000 0 0xc00000>;
+            no-map;
+        };
+    };
+};

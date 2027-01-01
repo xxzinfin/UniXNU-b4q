@@ -1,0 +1,2425 @@
+diff --git a/README.md b/README.md
+index e3b3b00..afbc248 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,7 @@
++> **[Galaxy Z Flip4 · UniXNU-b4q](https://github.com/xxzinfin/UniXNU-b4q)** — Experimental port. Do not flash Xiaomi images or run the installer on a Flip4.
++>
++> **Galaxy Z Flip4 移植分支**　请先看 [b4q 构建与实测记录](b4q/README.md)。下文为小米平板 6 Max 上游文档。Flip4 请勿使用其中的安装器、刷写步骤或发布镜像。
++
+ <p align="center">
+   <a href="https://github.com/UniXNU/UniXNU"><img alt="Upstream UniXNU" src="https://img.shields.io/badge/upstream-UniXNU-111111?logo=github&logoColor=white"></a>
+   <a href="#支持状态与真实情况"><img alt="Device" src="https://img.shields.io/badge/device-Xiaomi%20Pad%206%20Max%2014%20(yudi)-FF6900"></a>
+diff --git a/b4q/README.md b/b4q/README.md
+new file mode 100644
+index 0000000..9751524
+--- /dev/null
++++ b/b4q/README.md
+@@ -0,0 +1,43 @@
++# Galaxy Z Flip4 (b4q) · 6 Max 移植分支
++
++本分支从 yudi 的 `e2a7c895f39b3beb2853afc6fcd0fd52752d90cc` 派生，用于 Mac 本地构建和 QEMU 测试。**不要在 Flip4 上执行仓库里保留的小米安装器、刷机命令或发布包。** 本目录没有部署入口。
++
++## 内屏版
++
++[UFS、A730、STM 接入与复测记录](inner/README.md)　已把七个 arm64e 对象静态链接到开发内核。两轮内核内存自检均在 QEMU 观察到成功分支，继续执行到 IOFindBSDRoot。实际设备仍未接管。
++
++## 已复现的结果
++
++- 采用 macOS 27.3 26C5035r 配置和 XNU 12377.121.6，arm64e、16 KiB 页。用 Apple 官方恢复包中的五个组件核对 SHA-256。解压后的原始内核缓存有 370 个 fileset 条目。三份 Apple 信任缓存原样打包。原始 Apple 设备树只留作参考。
++- 本机源码内核与上游 84 条选择规则一起输入 XnuPrelink。检查 98 个扩展描述，包括仅有配置的项，得到 90 个 fileset 条目。依赖范围内未解析引用和占位函数均为零。全局按名称匹配仍有 139 项未配对，不能据此推断全部驱动都可用。
++- 本次候选 142442496 字节，SHA-256 为 `1c2e222c3e9127276393302fe40c095646fc7e620ff27f041ea6c4cd7e3d5b18`。本机原 boot 备份为 100663296 字节。候选是未压缩的 Mach-O 集合，不能直接写入 boot。原生构建的时间戳可能令后续候选哈希不同。
++- 已用原机留存的 FDT 做主机端布局检查。内核基址 0x841004000，窗口大小 0xc0000000。检查仅计算交接布局，无法确认在真实固件运行时该区域可由内核独占。
++- QEMU virt 单核 Cortex-A710 模型的指令翻译跟踪已观察到 Image4 注册、信任缓存加载、BSD 初始化、pthread 注册和 IOFindBSDRoot。采样期间 panic 指针为零，未观察到根卷挂载。显示截图只记录引导阶段。虚拟机用测试盘、测试 GPU 附件和测试根验证数据。未测试真机 XNU、GPU、内屏驱动或桌面。
++
++## 在现有 Flip4-macOS 工作区复现
++
++目录须为 `Flip4-macOS/sources/b4q-macos`。脚本依赖同一工作区已准备的 Phase 4EF、bringup、XnuPrelink、UniXNU-core、设备树生成器和只读设备备份。此补丁不包含这些外部依赖、Apple 二进制文件或私人备份。需要 Apple Silicon Mac 上的命令行工具、Homebrew Python 3.11 或更高版本、LLVM、dtc 和 QEMU。以下命令在 Flip4-macOS 目录执行。
++
++```bash
++# 现有候选的离线复检。可直接双击工作区里的 Yudi-B4Q 移植验证.command
++bash sources/b4q-macos/b4q/check.sh
++```
++
++按需恢复缺失的输入或从头构建时使用以下命令。仅在对应源目录不存在时克隆 libpthread。已经有五个匹配的输入时不访问 Apple 网络。
++
++```bash
++git clone --depth 1 --branch libpthread-539.100.4 https://github.com/apple-oss-distributions/libpthread.git sources/libpthread-539
++python3 -B sources/b4q-macos/b4q/inputs.py --apple
++# 也可改用 inputs.py --ipsw /path/to/restore.ipsw 读取本地恢复包
++bash 'Yudi-B4Q 内核重建.command'
++```
++
++`kernel.sh` 在独立目录准备 SDK 和板级驱动。`provider.sh` 保留上游自检与信任缓存布局补丁。`pthread.py` 核对 Apple 源码提交 1f4f5265b319111142f1bf3a27d4484ef5a98314 与目标对象格式。`link.sh` 把真实线程组件和启动注册代码链接进内核。`assemble.py` 与 6 Max 共用预链接命令构造逻辑。未注入小米触控固件、GPU 固件或根密钥，未执行 yudi 的 MSR 指令修改。
++
++`simulate.py` 分开生成 b4q 和虚拟机设备树。仅虚拟机声明缺少 Apple CTRR。诊断以 QEMU 翻译跟踪中的函数入口地址及 QMP 读到的 panic 状态为依据，CPU 模型与真实 SoC 的外设不同。退出成功只说明采样到根设备查找且未发生已知 panic。
++
++## 输出和边界
++
++- `build/yudi-b4q/check.log` 为离线检查结果，`build/yudi-b4q/darwin26/<源码内核哈希前16位>/` 保存候选、输入记录、预链接结果和 `simulation/diagnostic.json`。再次使用已有文件时会校验摘要，发现不一致即停止。
++- `private/system/26C5035r/` 保存 Apple 原始输入和信任缓存。尚缺 os.img、systemos.img、app.img。SHNGROOT v2 六条记录已用内存样例完成格式、摘要和重叠检查。实际系统卷、每卷验证数据以及只读块设备仍待接入。
++- 本分支未改动独立 DP Out 开发目录。尚无经过验证的三星启动交接路径。不要将诊断 initrd、kernel.macho 或测试根卷当成三星刷机镜像。
+diff --git a/b4q/assemble.py b/b4q/assemble.py
+new file mode 100644
+index 0000000..702d59d
+--- /dev/null
++++ b/b4q/assemble.py
+@@ -0,0 +1,138 @@
++"""Build a local 16K collection using Yudi's recipe and the B4Q XNU. Never deploy."""
++import argparse, ctypes, ctypes.util, hashlib, json, os, struct, subprocess, sys, tempfile, tomllib
++from pathlib import Path
++from shared import repo, project, system, api, build, profile
++from inputs import members, check
++kit = project/'sources/XnuPrelink'
++sys.path[:0] = [str(repo/'scripts'), str(kit)]
++from local_prelink_yudi import KC_SHA, NVT_MAGIC, ZAP_MAGIC, prelink_command
++from merge_addon_trustcache import valid_like_the_loader
++from kc_image import Image
++from fileset_emit import dependency_closure, prelink_info
++cfg = tomllib.loads(profile.read_text())
++pre = cfg['kernel']['prelink']
++native_name = 'mach.development.bcm2837.unstripped.noctf'
++
++def require(ok, message):
++    if not ok:
++        raise ValueError(message)
++
++def digest(data):
++    return hashlib.sha256(data).hexdigest()
++
++def save(path, data):
++    if path.exists():
++        check(path, digest(data))
++        return
++    with tempfile.TemporaryDirectory(dir=path.parent) as d:
++        tmp=Path(d)/'bytes'
++        tmp.write_bytes(data)
++        os.link(tmp,path)
++
++def decompress(data,limit):
++    require(data[:4] in (b'bvx2',b'bvxn',b'bvx1',b'bvx-'), 'LZFSE required')
++    dec=ctypes.CDLL(ctypes.util.find_library('compression')).compression_decode_buffer
++    dec.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_int]
++    dec.restype=ctypes.c_size_t
++    buf=ctypes.create_string_buffer(limit)
++    n=dec(buf,limit,data,len(data),None,0x801)
++    require(0<n<limit, 'LZFSE decoding failed or overflowed')
++    return buf[:n]
++
++def trust_bundle(mods):
++    offsets=[]
++    cursor=4+4*len(mods)
++    for m in mods:
++        offsets.append(cursor)
++        cursor+=len(m)
++    blob=struct.pack('<4I',3,*offsets)+b''.join(mods)
++    require(valid_like_the_loader(blob),'Invalid trust cache bundle')
++    return blob
++
++def prepare():
++    require(cfg['ipsw']['build']=='26C5035r' and pre['kernelcache_sha256']==KC_SHA,'Profile drift')
++    parts={}
++    for k,(_,sha) in members.items():
++        path=system/(k+'.im4p')
++        check(path,sha)
++        parts[k]=api['parse_im4p_payload'](path.read_bytes())
++    kc=decompress(parts['kernelcache'],200<<20)
++    require(digest(kc)==KC_SHA,'Decompressed kernelcache mismatch')
++    cache=Image(kc)
++    require(cache.kind==12 and 'com.apple.kernel' in cache.entries,'Invalid MH_FILESET')
++    save(system/'kernelcache.decompressed',kc)
++    dt=decompress(parts['devicetree'],16<<20)
++    save(system/'apple-reference.adt',dt)
++    tc=trust_bundle([parts[k] for k in ('tc_os','tc_sys','tc_app')])
++    save(system/'kernel.macho.trustcache',tc)
++    print('PASS Apple fileset',len(kc),'bytes,',len(cache.entries),'entries, Apple ADT',len(dt),'trust bundle',len(tc))
++    return cache
++
++def verify(folder, report):
++    out=folder/'kernel.macho'
++    result=json.loads(out.with_suffix('.json').read_text())
++    require(result['candidate_written'] and result['mapping_complete']
++            and not result['missing'] and not result['stubbed']
++            and not result['allow_missing'], 'Incomplete candidate')
++    require(result['inputs']['native_sha256']==report['native_sha256']
++            and result['inputs']['kernelcache_sha256']==report['cache_sha256']
++            and result['closure']==report['closure'] and result['page_size']==16384,
++            'Candidate does not match inputs')
++    require(result['early_security_init']==dict([pre['early_security_init'].split('=',1)]),
++            'Security initialization mismatch')
++    data=out.read_bytes()
++    sha=digest(data)
++    require(len(data)==result['candidate_bytes'] and sha==result['candidate_sha256'],
++            'Candidate hash or size changed')
++    linked=Image(data)
++    retained={e['CFBundleIdentifier'] for e in prelink_info(linked)[1]['_PrelinkInfoDictionary']}
++    require(linked.kind==12 and set(report['closure'])<=retained,'Missing retained root')
++    require('__NATIVE_DATA' not in {s['name'] for s in linked.segments}, 'Unexpected data spill')
++    record=dict(candidate_sha256=sha, candidate_bytes=len(data), fileset_entries=len(linked.entries),
++                retained_bundles=len(retained), deployable=False, inputs=report,
++                hashes={name:digest((folder/name).read_bytes())
++                        for name in ('kernel.json','kernel.map.json','recipe.json')})
++    save(folder/'verified.json',(json.dumps(record,indent=2,sort_keys=True)+'\n').encode())
++    print('PASS full prelink',len(linked.entries),'fileset entries,',len(retained),'bundles, no deployment')
++    return linked
++
++def emit(src,folder):
++    cache=prepare()
++    native=src.read_bytes()
++    obj=Image(native)
++    require(obj.kind==2 and obj.base==0xfffffff007004000 and obj.command(0x80000034),'Expected 4E arm64e Mach-O with chained fixups')
++    require(struct.unpack_from('<I',native,8)[0]&255==2,'Expected arm64e')
++    require(all(m not in native for m in (NVT_MAGIC,ZAP_MAGIC,b'YudiTurnipA730',b'YudiTouchProbe')),'Refusing Yudi kernel')
++    require(b'_armcpu_registered\0' in native and b'ArmDTPlatform' in native,'B4Q platform drivers missing')
++    out=folder/'kernel.macho'
++    cmd=prelink_command(pre,kit/'emit_prelink.py',src,system/'kernelcache.decompressed',out,16384)
++    roots=[cmd[i+1] for i,v in enumerate(cmd) if v=='--root']
++    closure=dependency_closure(cache,roots)
++    print('Dependency closure',len(closure),'entries')
++    require({'com.apple.security.AppleImage4','com.apple.driver.AppleMobileFileIntegrity'}<=set(roots),'Missing security services')
++    report=dict(native_sha256=digest(native),cache_sha256=KC_SHA,roots=roots,page_size=16384,
++                closure=sorted(closure),machine='samsung,b4q',firmware_injected=False,deployable=False)
++    folder.mkdir(parents=True,exist_ok=True)
++    recipe=folder/'recipe.json'
++    save(recipe,(json.dumps(report,indent=2)+'\n').encode())
++    if out.exists():
++        print('Revalidating local candidate',folder.name)
++    else:
++        require(not (folder/'verified.json').exists(),'Previously verified output missing')
++        print('Using',len(roots),'Yudi roots, no firmware injection, strict mapping')
++        subprocess.run(cmd,check=True)
++    verify(folder,report)
++
++if __name__=='__main__':
++    os.umask(0o077)
++    a=argparse.ArgumentParser(description=__doc__)
++    a.add_argument('--mode',choices=('inputs','baseline','darwin26'),default='darwin26')
++    mode=a.parse_args().mode
++    if mode=='inputs':
++        prepare()
++    else:
++        base=project if mode=='baseline' else build/'platform'
++        src=base/'build/4ef/kernel'/native_name
++        check(src,next(l.split()[0] for l in (src.parent/'SHA256SUMS').read_text().splitlines() if l.split()[1]==native_name))
++        folder=build/mode/digest(src.read_bytes())[:16]
++        emit(src,folder)
+diff --git a/b4q/check.sh b/b4q/check.sh
+new file mode 100755
+index 0000000..4a8a83c
+--- /dev/null
++++ b/b4q/check.sh
+@@ -0,0 +1,19 @@
++#!/bin/bash
++set -euo pipefail
++cd "$(dirname "$0")/../../.."
++export PATH=/opt/homebrew/opt/llvm/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
++export PYTHONDONTWRITEBYTECODE=1
++unset PYTHONPATH PYTHONHOME PYTHONOPTIMIZE
++umask 077
++p=sources/b4q-macos/b4q
++mkdir -p build/yudi-b4q
++{
++    date '+%Y-%m-%d %H:%M:%S %z'
++    echo 'Offline checks, Samsung layout only, QEMU virtual boot with synthetic root.'
++    shasum -a 256 -c "$p/sources.sha256"
++    python3 -Bu "$p/assemble.py"
++    python3 -Bu "$p/test_port.py"
++    python3 -Bu "$p/inner_check.py"
++    python3 -Bu bringup/system.py
++    python3 -Bu "$p/simulate.py"
++} 2>&1 | tee build/yudi-b4q/check.log
+diff --git a/b4q/fixtures.py b/b4q/fixtures.py
+new file mode 100644
+index 0000000..0ced064
+--- /dev/null
++++ b/b4q/fixtures.py
+@@ -0,0 +1,19 @@
++"""Small in-memory fixtures only. All GPT identifiers and contents are artificial."""
++import struct,zlib
++from shared import api
++
++def sample_manifest(os_size=8192):
++    win=[('OS',4096,os_size,bytes(32)),('SystemOS',4096+os_size,4096,bytes(32)),
++         ('App',8192+os_size,4096,bytes(32))]
++    obj=[(name+'.vroot',os_size+12288+i*4096,4096,bytes(32)) for i,(name,*_) in enumerate(win)]
++    return api['build_shngroot_v2_header'](win,obj,os_size+24576)
++
++def synthetic():
++    entries=bytearray(4096)
++    struct.pack_into('<16s16sQQQ',entries,0,b'example-type',b'test-only',8,120,0)
++    entries[56:72]='userdata'.encode('utf-16-le')
++    header=bytearray(4096)
++    struct.pack_into('<8sIIIIQQQQ16sQIII',header,0,b'EFI PART',65536,92,0,0,1,127,3,125,
++                     b'b4q-test',2,32,128,zlib.crc32(entries))
++    struct.pack_into('<I',header,16,zlib.crc32(header[:92]))
++    return bytes(header+entries)+sample_manifest()
+diff --git a/b4q/inner/README.md b/b4q/inner/README.md
+new file mode 100644
+index 0000000..9aa2342
+--- /dev/null
++++ b/b4q/inner/README.md
+@@ -0,0 +1,36 @@
++# Flip4 内屏版硬件适配记录
++
++本分支只处理展开后的 1080 × 2640 内屏。关闭或休眠时上层应调用 `b4q_inner_open(state,0)` 并取消返回位图中的所有触点。外屏不会接收输入或参与 GPU 映射。旧的双屏模拟和 DP Out 实验留在独立工作区。
++
++## 代码与验证范围
++
++| 层 | 接入位置 | 已验证 | 尚未验证 |
++|---|---|---|---|
++| 板级配置 | [inner_board.py](../inner_board.py) | 从留存的三星 FDT 核对板号、显示保留区、UFS、GPU、GMU、SMMU、STM 与 IRQ。按小端序把九个字段放进 ADT 的 /chosen/b4q-inner-v1 | 当前 Bootloader 与 Mu-Silicium BIT-10 要求的兼容性 |
++| UEFI | [efi.c](efi.c) | 使用 EFI Block I/O 只读接口。模拟对齐、介质 ID 变更、拒绝分区句柄和关闭后读取 | 实际固件中的句柄枚举、驱动运行和读取 |
++| XNU 存储 | [ufs.c](ufs.c) · [root.cpp](root.cpp) | READ(10) UPIU、GPT、SHNGROOT v2、三个卷和三个验证表的边界、512 字节逻辑读跨越 4 KiB 物理块 | 接管真实 UFS 主机、DMA、SMMU、每卷签名与数据验证、IOMedia 发布和根卷挂载 |
++| GPU | [gpu.c](gpu.c) · [rings.cpp](rings.cpp) | A730v3 识别，16 KiB CPU 页到 4 KiB GPU 页的映射、审计、重叠拒绝和回收。主机模拟四条逻辑队列和完成顺序 | 三星 GMU、供电、时钟、固件、真实 SMMU、队列提交、中断和 WindowServer |
++| 触控 | [stm.c](stm.c) | STM FST2CA78Y I²C 读回调，16 字节首帧及批量帧，十触点状态和竖屏坐标，手掌、合盖与失效事件处理 | QUP I²C 传输、真实 IRQ、唤醒和 IOHID 事件投递 |
++
++## 存储接口约束
++
++- 固件阶段由调用方确认 UFS 用户逻辑单元的身份，提供对齐的 4 KiB 缓冲区。必须在 ExitBootServices 之前结束所有读请求并调用 `b4q_efi_close`。EDK II 工程中定义 `B4Q_EDK2` 使用工程头文件。本次仅生成 ARM64 COFF 对象并使用主机协议替身做回放，未生成 UEFI 镜像。
++- XNU 和固件分开构建。内核不能继续使用 UEFI 服务。当前 XNU 的 `B4QRead` 在自检时接入内存回调，后续需要独立的 UFSHCI 读后端，或在交接前完整装入只读内存盘。传输实现须串行处理、核对返回码和实际数据长度。根布局解析和分片读取共用暂存区，只允许单调用者。
++- Mac 端只读取此前备份的 GPT 和本地测试盘。sda40 仅用于识别现有 Android 分区，磁盘清单由测试程序在内存中提供。没有读取或覆盖手机 userdata。实际 macOS 卷不在本次测试范围内。清单和 NXSB 的结构检查不能替代 VerifiedRoot。
++- 模拟内核使用生成的虚拟磁盘，含虚构 GPT 和六条记录。未嵌入手机 GPT、唯一标识或应用数据。GPU 页表中的地址仅为模拟索引。没有安装设备页表或发起真实 GPU 操作。触控 FIFO 错误应由调用方取消原有触点并重新同步。开合事件来自测试调用，尚未绑定霍尔传感器。
++
++## 回归与定位
++
++在 Flip4-macOS 根目录运行 `bash 'Yudi-B4Q 移植验证.command'`。此入口会校验固定输入，用 ASan 和 UBSan 执行主机回放，进行三星内存布局推演，然后在 QEMU 里检查新 XNU 的函数入口和 panic 状态。更改内核代码后应先重建。可使用已有 SDK 运行 `bash sources/b4q-macos/b4q/link.sh` 再复检，SDK 过期时使用完整重建入口。
++
++- 内核中的 `b4q_inner_pass` 只会在基本读请求、STM 帧和 GPU 映射自检通过后调用。随后 `b4q_root_pass` 表示 Pong 解析器和跨块读自检通过。QEMU 跟踪这两个入口和 IOFindBSDRoot。观察到根设备查找并不代表根设备已经发布。
++- 主机端按 32 位 BGRA 对齐到 697 个 16 KiB 页，审计 2788 个 4 KiB 页。内核早期仅测一个 16 KiB 页。日志位于 `build/yudi-b4q/check.log`，候选记录位于 `build/yudi-b4q/darwin26/2bd441a132d4f283/simulation/diagnostic.json`。
++- 依赖已有工作区的 `build/A730-reference`、AdrenoPM4、Phase 4EF 和 bringup 备份及 APFS 测试盘。仅应用此补丁不足以从空目录构建。
++
++## 来源
++
++- [Mu-Silicium B4Q](https://github.com/Project-Silicium/Mu-Silicium/tree/321113c0b9f06e6496dd957f96f614dba3b429a1/Platforms/Samsung/b4qPkg) 和 [设备树](https://github.com/Project-Silicium/Mu-Silicium/blob/321113c0b9f06e6496dd957f96f614dba3b429a1/Resources/DTBs/b4q.dts) 用于板级核对。未复制固件。
++- [Pong RootLayout.h](https://github.com/Chengdong-Yu/UniXNU-pong/blob/ee0038f967c3ac83ebe11e7ee1d5511938a2f635/drivers/NativeUfs/RootLayout.h) 以 BSD-2-Clause-Patent 许可证放在 pong 目录。采用上游只读解析逻辑，保留独立的 B4Q 传输边界。[ios-b4q 的 UFS 实现](https://github.com/vizPilot/ios-b4q/blob/e371bdc41085e45f8f65d2e97eaf2fe69c9e1cce/shim/ufs.c) 用于核对请求格式。
++- [EDK II BlockIo.h](https://github.com/tianocore/edk2/blob/edk2-stable202505/MdePkg/Include/Protocol/BlockIo.h) 以 BSD-2-Clause-Patent 许可证放在 edk2 目录，行尾已规范化。
++- [三星 FST2CA78Y](https://github.com/yanzihan/android_kernel_samsung_sm8475/tree/21993266e002bff3a022c5344f2f79bfed33f79e/drivers/input/sec_input/stm_fst2ca78y_i2c) 的 stm_dev.h、stm_core.c、stm_reg.h 用于核对事件位域、读取顺序和类型。事件解析器在本分支单独实现。
++- [6 Max Turnip 适配](../../package/YudiTurnipA730.cpp) 和 [Pong GMU](https://github.com/Chengdong-Yu/UniXNU-pong/blob/ee0038f967c3ac83ebe11e7ee1d5511938a2f635/drivers/PongAdreno/PongAdrenoGmu.h) 用于核对 GPU 型号与内存模型。仅在主机测试调用 6 Max 队列类。
+diff --git a/b4q/inner/board.h b/b4q/inner/board.h
+new file mode 100644
+index 0000000..3ab77bd
+--- /dev/null
++++ b/b4q/inner/board.h
+@@ -0,0 +1,43 @@
++#pragma once
++#include <stdint.h>
++#include <stddef.h>
++
++/* Fixed-width ADT property. No MMIO is implied by the presence of an address. */
++typedef struct {
++    uint32_t version, ufs, gpu, chip, smmu, gmu, bus, address, irq;
++} B4QBoard;
++typedef struct { uint64_t first, blocks; } B4QWindow;
++typedef int (*B4QRead)(void *,const uint8_t command[32],void *dest,size_t bytes);
++typedef struct { uint16_t active; uint32_t generation; uint8_t open; } B4QTouch;
++typedef struct { uint16_t x,y; uint8_t id,action,pressure; } B4QPoint;
++typedef int (*B4QEventRead)(void *,uint8_t address,const uint8_t command[2],uint8_t *,size_t);
++typedef struct { unsigned leaves,tables,packets; } B4QGpuStats;
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++int b4q_partition(const uint8_t *,size_t,uint64_t,unsigned,const char *,uint64_t *,uint64_t *);
++int b4q_nx(const uint8_t *,size_t,uint64_t);
++int b4q_read10(const B4QWindow *,uint64_t,unsigned,void *,size_t,B4QRead,void *);
++uint16_t b4q_inner_open(B4QTouch *,int);
++int b4q_decode(B4QTouch *,uint32_t,const uint8_t *,size_t,B4QPoint *,size_t);
++int b4q_poll(B4QTouch *,B4QEventRead,void *,B4QPoint *,size_t);
++int b4q_gpu_rehearse(uint32_t chip,uint64_t bytes,B4QGpuStats *);
++int b4q_diagnostics(const B4QBoard *);
++#ifdef __cplusplus
++}
++#endif
++
++typedef struct {
++    B4QWindow disk,userdata;
++    uint64_t offset[3],bytes[3],table_offset[3],table_bytes[3];
++} B4QRoot;
++#ifdef __cplusplus
++extern "C" {
++#endif
++int b4q_root_layout(uint64_t,B4QRead,void *,B4QRoot *);
++int b4q_volume_read(const B4QRoot *,unsigned,uint64_t,void *,size_t,B4QRead,void *);
++int b4q_root_demo(void);
++#ifdef __cplusplus
++}
++#endif
+diff --git a/b4q/inner/diag.c b/b4q/inner/diag.c
+new file mode 100644
+index 0000000..08238a0
+--- /dev/null
++++ b/b4q/inner/diag.c
+@@ -0,0 +1,54 @@
++#include "board.h"
++static int echo_read(void *arg,const uint8_t cmd[32],void *dest,size_t n) {
++    (void)arg;
++    if (cmd[0]!=1 || cmd[1]!=0x40 || cmd[2] || cmd[16]!=0x28 || cmd[21]!=3 ||
++        cmd[24]!=1 || cmd[14]!=16 || n!=4096) return -1;
++    ((uint8_t *)dest)[0]=0xa5;
++    return (int)n;
++}
++static uint8_t scratch[4096];
++int b4q_diagnostics(const B4QBoard *b) {
++    if (!b || b->version!=1 || b->ufs!=0x1d84000 || b->gpu!=0x3d00000 ||
++        b->smmu!=0x3da0000 || b->gmu!=0x3d68000 || b->bus!=0xa80000 ||
++        b->address!=0x49 || b->irq!=51) return 0;
++    B4QWindow w={2,2};
++    scratch[0]=0;
++    if (!b4q_read10(&w,1,1,scratch,sizeof scratch,echo_read,NULL) || scratch[0]!=0xa5 ||
++        b4q_read10(&w,2,1,scratch,sizeof scratch,echo_read,NULL)) return 0;
++    B4QTouch t={0};
++    B4QPoint pt={0};
++    const uint8_t ev[16]={0x40,0xff,0xff,0xee};
++    b4q_inner_open(&t,1);
++    if (b4q_decode(&t,t.generation,ev,sizeof ev,&pt,1)!=1 ||
++        pt.x!=1079 || pt.y!=2639 || b4q_inner_open(&t,0)!=1) return 0;
++    B4QGpuStats g={0};
++    return b4q_gpu_rehearse(b->chip,16384,&g) && g.leaves==4 && g.packets==1;
++}
++#ifdef B4Q_XNU
++#include <kern/startup.h>
++#include <pexpert/device_tree.h>
++volatile unsigned b4q_diagnostic_status;
++__attribute__((noinline)) void b4q_inner_pass(void);
++void b4q_inner_pass(void) { b4q_diagnostic_status=7; }
++static void b4q_start(void) {
++    DTEntry chosen;
++    const void *value=NULL;
++    unsigned length=0;
++    if (SecureDTLookupEntry(0,"/chosen",&chosen)!=kSuccess ||
++        SecureDTGetProperty(chosen,"b4q-inner-v1",&value,&length)!=kSuccess ||
++        length!=sizeof(B4QBoard)) return;
++    B4QBoard board;
++    __builtin_memcpy(&board,value,sizeof board);
++    if (b4q_diagnostics(&board)) b4q_inner_pass();
++}
++STARTUP(TUNABLES, STARTUP_RANK_LAST, b4q_start);
++#endif
++#ifdef B4Q_XNU
++__attribute__((noinline)) void b4q_root_pass(void);
++void b4q_root_pass(void) { b4q_diagnostic_status|=8; }
++static void b4q_test_layout(void) {
++    if (b4q_diagnostic_status==7 && b4q_root_demo()) b4q_root_pass();
++}
++/* SHA256 is available after SYSCTL startup registered the original provider. */
++STARTUP(EARLY_BOOT, STARTUP_RANK_LAST, b4q_test_layout);
++#endif
+diff --git a/b4q/inner/edk2/BlockIo.h b/b4q/inner/edk2/BlockIo.h
+new file mode 100644
+index 0000000..d8fe6c2
+--- /dev/null
++++ b/b4q/inner/edk2/BlockIo.h
+@@ -0,0 +1,234 @@
++/** @file
++  Block IO protocol as defined in the UEFI 2.0 specification.
++
++  The Block IO protocol is used to abstract block devices like hard drives,
++  DVD-ROMs and floppy drives.
++
++  Copyright (c) 2006 - 2018, Intel Corporation. All rights reserved.<BR>
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++**/
++
++#ifndef __BLOCK_IO_H__
++#define __BLOCK_IO_H__
++
++#define EFI_BLOCK_IO_PROTOCOL_GUID \
++  { \
++    0x964e5b21, 0x6459, 0x11d2, {0x8e, 0x39, 0x0, 0xa0, 0xc9, 0x69, 0x72, 0x3b } \
++  }
++
++typedef struct _EFI_BLOCK_IO_PROTOCOL EFI_BLOCK_IO_PROTOCOL;
++
++///
++/// Protocol GUID name defined in EFI1.1.
++///
++#define BLOCK_IO_PROTOCOL  EFI_BLOCK_IO_PROTOCOL_GUID
++
++///
++/// Protocol defined in EFI1.1.
++///
++typedef EFI_BLOCK_IO_PROTOCOL EFI_BLOCK_IO;
++
++/**
++  Reset the Block Device.
++
++  @param  This                 Indicates a pointer to the calling context.
++  @param  ExtendedVerification Driver may perform diagnostics on reset.
++
++  @retval EFI_SUCCESS          The device was reset.
++  @retval EFI_DEVICE_ERROR     The device is not functioning properly and could
++                               not be reset.
++
++**/
++typedef
++EFI_STATUS
++(EFIAPI *EFI_BLOCK_RESET)(
++  IN EFI_BLOCK_IO_PROTOCOL          *This,
++  IN BOOLEAN                        ExtendedVerification
++  );
++
++/**
++  Read BufferSize bytes from Lba into Buffer.
++
++  @param  This       Indicates a pointer to the calling context.
++  @param  MediaId    Id of the media, changes every time the media is replaced.
++  @param  Lba        The starting Logical Block Address to read from
++  @param  BufferSize Size of Buffer, must be a multiple of device block size.
++  @param  Buffer     A pointer to the destination buffer for the data. The caller is
++                     responsible for either having implicit or explicit ownership of the buffer.
++
++  @retval EFI_SUCCESS           The data was read correctly from the device.
++  @retval EFI_DEVICE_ERROR      The device reported an error while performing the read.
++  @retval EFI_NO_MEDIA          There is no media in the device.
++  @retval EFI_MEDIA_CHANGED     The MediaId does not matched the current device.
++  @retval EFI_BAD_BUFFER_SIZE   The Buffer was not a multiple of the block size of the device.
++  @retval EFI_INVALID_PARAMETER The read request contains LBAs that are not valid,
++                                or the buffer is not on proper alignment.
++
++**/
++typedef
++EFI_STATUS
++(EFIAPI *EFI_BLOCK_READ)(
++  IN EFI_BLOCK_IO_PROTOCOL          *This,
++  IN UINT32                         MediaId,
++  IN EFI_LBA                        Lba,
++  IN UINTN                          BufferSize,
++  OUT VOID                          *Buffer
++  );
++
++/**
++  Write BufferSize bytes from Lba into Buffer.
++
++  @param  This       Indicates a pointer to the calling context.
++  @param  MediaId    The media ID that the write request is for.
++  @param  Lba        The starting logical block address to be written. The caller is
++                     responsible for writing to only legitimate locations.
++  @param  BufferSize Size of Buffer, must be a multiple of device block size.
++  @param  Buffer     A pointer to the source buffer for the data.
++
++  @retval EFI_SUCCESS           The data was written correctly to the device.
++  @retval EFI_WRITE_PROTECTED   The device can not be written to.
++  @retval EFI_DEVICE_ERROR      The device reported an error while performing the write.
++  @retval EFI_NO_MEDIA          There is no media in the device.
++  @retval EFI_MEDIA_CHNAGED     The MediaId does not matched the current device.
++  @retval EFI_BAD_BUFFER_SIZE   The Buffer was not a multiple of the block size of the device.
++  @retval EFI_INVALID_PARAMETER The write request contains LBAs that are not valid,
++                                or the buffer is not on proper alignment.
++
++**/
++typedef
++EFI_STATUS
++(EFIAPI *EFI_BLOCK_WRITE)(
++  IN EFI_BLOCK_IO_PROTOCOL          *This,
++  IN UINT32                         MediaId,
++  IN EFI_LBA                        Lba,
++  IN UINTN                          BufferSize,
++  IN VOID                           *Buffer
++  );
++
++/**
++  Flush the Block Device.
++
++  @param  This              Indicates a pointer to the calling context.
++
++  @retval EFI_SUCCESS       All outstanding data was written to the device
++  @retval EFI_DEVICE_ERROR  The device reported an error while writting back the data
++  @retval EFI_NO_MEDIA      There is no media in the device.
++
++**/
++typedef
++EFI_STATUS
++(EFIAPI *EFI_BLOCK_FLUSH)(
++  IN EFI_BLOCK_IO_PROTOCOL  *This
++  );
++
++/**
++  Block IO read only mode data and updated only via members of BlockIO
++**/
++typedef struct {
++  ///
++  /// The curent media Id. If the media changes, this value is changed.
++  ///
++  UINT32     MediaId;
++
++  ///
++  /// TRUE if the media is removable; otherwise, FALSE.
++  ///
++  BOOLEAN    RemovableMedia;
++
++  ///
++  /// TRUE if there is a media currently present in the device;
++  /// othersise, FALSE. THis field shows the media present status
++  /// as of the most recent ReadBlocks() or WriteBlocks() call.
++  ///
++  BOOLEAN    MediaPresent;
++
++  ///
++  /// TRUE if LBA 0 is the first block of a partition; otherwise
++  /// FALSE. For media with only one partition this would be TRUE.
++  ///
++  BOOLEAN    LogicalPartition;
++
++  ///
++  /// TRUE if the media is marked read-only otherwise, FALSE.
++  /// This field shows the read-only status as of the most recent WriteBlocks () call.
++  ///
++  BOOLEAN    ReadOnly;
++
++  ///
++  /// TRUE if the WriteBlock () function caches write data.
++  ///
++  BOOLEAN    WriteCaching;
++
++  ///
++  /// The intrinsic block size of the device. If the media changes, then
++  /// this field is updated.
++  ///
++  UINT32     BlockSize;
++
++  ///
++  /// Supplies the alignment requirement for any buffer to read or write block(s).
++  ///
++  UINT32     IoAlign;
++
++  ///
++  /// The last logical block address on the device.
++  /// If the media changes, then this field is updated.
++  ///
++  EFI_LBA    LastBlock;
++
++  ///
++  /// Only present if EFI_BLOCK_IO_PROTOCOL.Revision is greater than or equal to
++  /// EFI_BLOCK_IO_PROTOCOL_REVISION2. Returns the first LBA is aligned to
++  /// a physical block boundary.
++  ///
++  EFI_LBA    LowestAlignedLba;
++
++  ///
++  /// Only present if EFI_BLOCK_IO_PROTOCOL.Revision is greater than or equal to
++  /// EFI_BLOCK_IO_PROTOCOL_REVISION2. Returns the number of logical blocks
++  /// per physical block.
++  ///
++  UINT32     LogicalBlocksPerPhysicalBlock;
++
++  ///
++  /// Only present if EFI_BLOCK_IO_PROTOCOL.Revision is greater than or equal to
++  /// EFI_BLOCK_IO_PROTOCOL_REVISION3. Returns the optimal transfer length
++  /// granularity as a number of logical blocks.
++  ///
++  UINT32     OptimalTransferLengthGranularity;
++} EFI_BLOCK_IO_MEDIA;
++
++#define EFI_BLOCK_IO_PROTOCOL_REVISION   0x00010000
++#define EFI_BLOCK_IO_PROTOCOL_REVISION2  0x00020001
++#define EFI_BLOCK_IO_PROTOCOL_REVISION3  0x0002001F
++
++///
++/// Revision defined in EFI1.1.
++///
++#define EFI_BLOCK_IO_INTERFACE_REVISION  EFI_BLOCK_IO_PROTOCOL_REVISION
++
++///
++///  This protocol provides control over block devices.
++///
++struct _EFI_BLOCK_IO_PROTOCOL {
++  ///
++  /// The revision to which the block IO interface adheres. All future
++  /// revisions must be backwards compatible. If a future version is not
++  /// back wards compatible, it is not the same GUID.
++  ///
++  UINT64                Revision;
++  ///
++  /// Pointer to the EFI_BLOCK_IO_MEDIA data for this device.
++  ///
++  EFI_BLOCK_IO_MEDIA    *Media;
++
++  EFI_BLOCK_RESET       Reset;
++  EFI_BLOCK_READ        ReadBlocks;
++  EFI_BLOCK_WRITE       WriteBlocks;
++  EFI_BLOCK_FLUSH       FlushBlocks;
++};
++
++extern EFI_GUID  gEfiBlockIoProtocolGuid;
++
++#endif
+diff --git a/b4q/inner/edk2/License.txt b/b4q/inner/edk2/License.txt
+new file mode 100644
+index 0000000..130d11c
+--- /dev/null
++++ b/b4q/inner/edk2/License.txt
+@@ -0,0 +1,51 @@
++Copyright (c) 2019, TianoCore and contributors.  All rights reserved.
++
++SPDX-License-Identifier: BSD-2-Clause-Patent
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice,
++   this list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++Subject to the terms and conditions of this license, each copyright holder
++and contributor hereby grants to those receiving rights under this license
++a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++(except for failure to satisfy the conditions of this license) patent
++license to make, have made, use, offer to sell, sell, import, and otherwise
++transfer this software, where such license applies only to those patent
++claims, already acquired or hereafter acquired, licensable by such copyright
++holder or contributor that are necessarily infringed by:
++
++(a) their Contribution(s) (the licensed copyrights of copyright holders and
++    non-copyrightable additions of contributors, in source or binary form)
++    alone; or
++
++(b) combination of their Contribution(s) with the work of authorship to
++    which such Contribution(s) was added by such copyright holder or
++    contributor, if, at the time the Contribution is added, such addition
++    causes such combination to be necessarily infringed. The patent license
++    shall not apply to any other combinations which include the
++    Contribution.
++
++Except as expressly stated above, no rights or licenses from any copyright
++holder or contributor is granted under this license, whether expressly, by
++implication, estoppel or otherwise.
++
++DISCLAIMER
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
++LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGE.
+diff --git a/b4q/inner/efi.c b/b4q/inner/efi.c
+new file mode 100644
+index 0000000..dc98c1f
+--- /dev/null
++++ b/b4q/inner/efi.c
+@@ -0,0 +1,41 @@
++#include "efi.h"
++void b4q_efi_close(B4QEfi *s) {
++    if (s) { s->io=NULL; s->bounce=NULL; s->blocks=0; s->id=0; }
++}
++static int compatible(const EFI_BLOCK_IO_MEDIA *m,const void *bounce) {
++    if (!m || !m->MediaPresent || m->LogicalPartition || m->RemovableMedia ||
++        m->BlockSize!=4096 || m->LastBlock<15 || m->LastBlock>UINT32_MAX) return 0;
++    uint32_t a=m->IoAlign;
++    return a<=1 || (!(a&(a-1)) && !((uintptr_t)bounce&(a-1)));
++}
++int b4q_efi_open(B4QEfi *s,EFI_BLOCK_IO_PROTOCOL *io,void *buf,size_t cap) {
++    b4q_efi_close(s);
++    if (!s || !io || !io->ReadBlocks || !buf || cap<4096 || !compatible(io->Media,buf)) return 0;
++    s->io=io;
++    s->bounce=buf;
++    s->blocks=io->Media->LastBlock+1;
++    s->id=io->Media->MediaId;
++    return 1;
++}
++int b4q_efi_read(void *ctx,const uint8_t cmd[32],void *dst,size_t bytes) {
++    B4QEfi *s=(B4QEfi *)ctx;
++    if (!s || !s->io || !s->bounce || !cmd || !dst || cmd[0]!=1 || cmd[1]!=0x40 ||
++        cmd[2] || cmd[3] || cmd[16]!=0x28 || cmd[23] || !cmd[24] || cmd[24]>32 ||
++        bytes!=4096u*cmd[24]) return -1;
++    uint64_t lba=0,expected=0;
++    for (int i=0;i<4;i++) {
++        lba=(lba<<8)|cmd[18+i];
++        expected=(expected<<8)|cmd[12+i];
++    }
++    if (expected!=bytes || lba>=s->blocks || cmd[24]>s->blocks-lba) return -1;
++    for (unsigned i=0;i<cmd[24];i++) {
++        EFI_BLOCK_IO_MEDIA *m=s->io->Media;
++        if (!compatible(m,s->bounce) || s->blocks!=m->LastBlock+1 || s->id!=m->MediaId ||
++            s->io->ReadBlocks(s->io,s->id,lba+i,4096,s->bounce)!=0) {
++            b4q_efi_close(s);
++            return -1;
++        }
++        for (unsigned j=0;j<4096;j++) ((uint8_t *)dst)[4096*i+j]=s->bounce[j];
++    }
++    return (int)bytes;
++}
+diff --git a/b4q/inner/efi.h b/b4q/inner/efi.h
+new file mode 100644
+index 0000000..7fe0d94
+--- /dev/null
++++ b/b4q/inner/efi.h
+@@ -0,0 +1,38 @@
++#pragma once
++#include "board.h"
++#ifdef B4Q_EDK2
++#include <Uefi.h>
++#include <Protocol/BlockIo.h>
++#else
++/* AARCH64 type fixture for the host test and the freestanding COFF object. */
++#define EFIAPI
++#define IN
++#define OUT
++typedef uint64_t EFI_STATUS,EFI_LBA,UINT64,UINTN;
++typedef uint32_t UINT32;
++typedef uint8_t BOOLEAN;
++typedef void VOID;
++typedef struct { uint32_t v[4]; } EFI_GUID;
++#include "edk2/BlockIo.h"
++#undef IN
++#undef OUT
++#endif
++
++typedef struct {
++    EFI_BLOCK_IO_PROTOCOL *io;
++    uint8_t *bounce;
++    uint64_t blocks;
++    uint32_t id;
++} B4QEfi;
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Caller provides the whole UFS user LU, dedicated aligned scratch, and
++ * calls close BEFORE ExitBootServices. No firmware pointer passes into XNU. */
++int b4q_efi_open(B4QEfi *,EFI_BLOCK_IO_PROTOCOL *,void *,size_t);
++void b4q_efi_close(B4QEfi *);
++int b4q_efi_read(void *,const uint8_t[32],void *,size_t);
++#ifdef __cplusplus
++}
++#endif
+diff --git a/b4q/inner/gpu.c b/b4q/inner/gpu.c
+new file mode 100644
+index 0000000..e1e5c61
+--- /dev/null
++++ b/b4q/inner/gpu.c
+@@ -0,0 +1,75 @@
++#include "board.h"
++#include "ArmSmmu4KPaged.h"
++#include "AdrenoPM4.h"
++
++/* Boot-CPU-only diagnostic. Fake physical tags exclusively index local arrays.
++ * No device context bank is bound, and the command packet stays on the stack. */
++enum { Pages=12, Granule=4096 };
++static _Alignas(4096) uint64_t tables[Pages][512];
++static unsigned allocated;
++static const uint64_t token=0x2000000;
++
++static volatile uint64_t *lookup(void *cookie,uint64_t pa) {
++    (void)cookie;
++    if (pa<token || pa>=token+Pages*Granule || pa%Granule) return NULL;
++    unsigned index=(unsigned)(pa-token)/Granule;
++    return (allocated&(1u<<index)) ? tables[index] : NULL;
++}
++static int take(void *cookie,uint64_t *pa,volatile uint64_t **cpu) {
++    for (unsigned i=0;i<Pages;i++) if (!(allocated&(1u<<i))) {
++        allocated|=1u<<i;
++        *pa=token+i*Granule;
++        *cpu=lookup(cookie,*pa);
++        return 0;
++    }
++    return 1;
++}
++static void give(void *cookie,uint64_t pa,volatile uint64_t *cpu) {
++    if (cpu && cpu==lookup(cookie,pa)) allocated&=~(1u<<((pa-token)/Granule));
++}
++static int publish(void *cookie,volatile uint64_t *cpu,size_t bytes) {
++    (void)cookie;
++    return !cpu || bytes!=Granule;
++}
++/* Deliberately non-contiguous CPU pages. Mapping a 16K CPU page must yield four 4K leaves. */
++static int run(void *cookie,uint64_t offset,uint64_t *pa,uint64_t *length) {
++    (void)cookie;
++    *pa=0x800000000ULL+(offset/16384)*32768+offset%16384;
++    *length=16384-offset%16384;
++    return 0;
++}
++int b4q_gpu_rehearse(uint32_t chip,uint64_t bytes,B4QGpuStats *stats) {
++    if (chip!=0x07030002 || !stats || allocated || !bytes || bytes>12*1024*1024 || bytes%16384) return 0;
++    ArmSmmu4KPagedSpace s={0};
++    ArmSmmu4KPagedPages pages={NULL,take,give,lookup,publish,NULL};
++    ArmSmmu4KPagedConfig config={39,40,0x40000000,0x50000000};
++    ArmSmmu4KPagedRuns runs={NULL,run};
++    ArmSmmu4KPagedRecord surface={config.iova_start,bytes,{ArmSmmu4KRead|ArmSmmu4KWrite,0,3},&runs};
++    ArmSmmu4KPagedReservation pool={0};
++    ArmSmmu4KPagedPlan plan={0};
++    ArmSmmu4KPagedAuditResult audit={0};
++    uint64_t retired[Pages];
++    size_t need=0,packetCount=0;
++    uint32_t words[2]={0};
++    AdrenoPM4Packet packet={0};
++    int ok=0;
++    if (ArmSmmu4KPagedInit(&s,&config,&pages)) return 0;
++    if (ArmSmmu4KPagedNeed(&s,surface.iova,bytes,&need) ||
++        ArmSmmu4KPagedReserve(&s,need,&pool) ||
++        ArmSmmu4KPagedMap(&s,&pool,surface.iova,bytes,&runs,&surface.attrs,&plan) ||
++        plan.leaves!=bytes/Granule ||
++        ArmSmmu4KPagedNeed(&s,surface.iova,bytes,&need)!=ArmSmmu4KOverlap ||
++        ArmSmmu4KPagedAudit(&s,&surface,1,&audit) || audit.leaves!=bytes/Granule) goto done;
++    if (AdrenoPM4Type7(0x10,1,words) ||
++        AdrenoPM4Plan(words,2,&packet,1,&packetCount) ||
++        packetCount!=1 || packet.type!=7 || packet.identifier!=0x10 || packet.payload_words!=1) goto done;
++    if (ArmSmmu4KPagedUnmap(&s,surface.iova,bytes,&surface.attrs,retired,Pages,&plan)) goto done;
++    /* This private tree was never installed on a GPU, so it has no live translations. */
++    ArmSmmu4KPagedRelease(&s,retired,plan.retired);
++    if (s.counters.leaves || s.counters.retired_pending) goto done;
++    *stats=(B4QGpuStats){(unsigned)audit.leaves,(unsigned)audit.tables,(unsigned)packetCount};
++    ok=1;
++done:
++    ArmSmmu4KPagedCancel(&s,&pool);
++    return !ArmSmmu4KPagedTeardown(&s) && !allocated && ok;
++}
+diff --git a/b4q/inner/pong/LICENSE b/b4q/inner/pong/LICENSE
+new file mode 100644
+index 0000000..f63d2a6
+--- /dev/null
++++ b/b4q/inner/pong/LICENSE
+@@ -0,0 +1,51 @@
++Copyright (c) 2026, UniXNU contributors. All rights reserved.
++
++SPDX-License-Identifier: BSD-2-Clause-Patent
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice,
++   this list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++Subject to the terms and conditions of this license, each copyright holder
++and contributor hereby grants to those receiving rights under this license
++a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++(except for failure to satisfy the conditions of this license) patent
++license to make, have made, use, offer to sell, sell, import, and otherwise
++transfer this software, where such license applies only to those patent
++claims, already acquired or hereafter acquired, licensable by such copyright
++holder or contributor that are necessarily infringed by:
++
++(a) their Contribution(s) (the licensed copyrights of copyright holders and
++    non-copyrightable additions of contributors, in source or binary form)
++    alone; or
++
++(b) combination of their Contribution(s) with the work of authorship to
++    which such Contribution(s) was added by such copyright holder or
++    contributor, if, at the time the Contribution is added, such addition
++    causes such combination to be necessarily infringed. The patent license
++    shall not apply to any other combinations which include the
++    Contribution.
++
++Except as expressly stated above, no rights or licenses from any copyright
++holder or contributor is granted under this license, whether expressly, by
++implication, estoppel or otherwise.
++
++DISCLAIMER
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
++LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGE.
+diff --git a/b4q/inner/pong/RootLayout.h b/b4q/inner/pong/RootLayout.h
+new file mode 100644
+index 0000000..82851d6
+--- /dev/null
++++ b/b4q/inner/pong/RootLayout.h
+@@ -0,0 +1,231 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++#pragma once
++// Shared production parser. Requires hostRead4k, SHA256, diagnostics and C memory primitives.
++// ---- LUN 0 GPT and the root-image manifest -------------------------------------------------
++struct RootWindow {
++  char name[32];
++  uint64_t offset;   // bytes from the start of the userdata partition
++  uint64_t size;     // bytes
++  uint8_t sha256[32];
++};
++
++struct RootLayout {
++  uint64_t userdataFirst, userdataLast;   // 4096-byte LBAs on LUN 0
++  uint64_t imageBytes;                    // size of the flashed root image from the manifest (0 when none)
++  uint64_t gptEntriesLba;                 // GPT facts recorded for the persistent store's before/after comparison
++  uint32_t gptHeaderCrc, gptEntriesCrc, gptEntryCount;
++  uint32_t windows;
++  RootWindow window[4];
++  uint32_t objects;                       // version 2: data the kernel reads itself (policy tables, firmware)
++  RootWindow object[4];
++  uint32_t manifestStatus;                // 0 ok, 1 no manifest magic, 2 bad version/count, 3 hash, 4 bounds, 5 names, 6 overlap, 7 attributes
++  uint32_t magic0, magic1;                // first 8 bytes of the partition's first block
++  uint32_t ext4Magic;                     // 16 bits at byte 1080 of the partition (0xef53 on Linux ext4)
++  uint32_t ext4Blocks;                    // s_blocks_count_lo at byte 1028
++};
++
++static uint8_t gScratch[kDataMax];
++
++static uint32_t le32 (const uint8_t *at)
++{
++  return uint32_t (at[0]) | (uint32_t (at[1]) << 8) | (uint32_t (at[2]) << 16) | (uint32_t (at[3]) << 24);
++}
++
++static uint64_t le64 (const uint8_t *at)
++{
++  return uint64_t (le32 (at)) | (uint64_t (le32 (at + 4)) << 32);
++}
++
++// GPT uses the reflected IEEE CRC32 polynomial. The header CRC field is zero
++// during its own checksum; array CRC covers exactly count * entrySize bytes.
++static uint32_t rootCrc32 (const uint8_t *data, size_t bytes, bool header = false)
++{
++  uint32_t crc = 0xffffffffU;
++  for (size_t i = 0; i < bytes; ++i) {
++    crc ^= header && i >= 16 && i < 20 ? 0 : data[i];
++    for (unsigned bit = 0; bit < 8; ++bit)
++      crc = (crc >> 1) ^ (0xedb88320U & (0U - (crc & 1)));
++  }
++  return ~crc;
++}
++
++static bool rootEntryUsed (const uint8_t *entry)
++{
++  uint8_t used = 0;
++  for (unsigned i = 0; i < 16; ++i) used |= entry[i];
++  return used != 0;
++}
++
++// Find the partition named "userdata" in LUN 0's primary GPT (4096-byte sectors), then read the
++// manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
++static bool findRootLayout (RootLayout *layout, const char **why)
++{
++  gRootDiagnostic.stage = "GPT header";
++  bzero (layout, sizeof (*layout));
++  if (hostRead4k (0, 1, 1, gScratch) != kIOReturnSuccess) {
++    *why = "GPT header read";
++    return false;
++  }
++  if (le32 (gScratch) != 0x20494645U || le32 (gScratch + 4) != 0x54524150U || le32 (gScratch + 84) != 128) {
++    *why = "GPT header";
++    return false;
++  }
++  uint32_t headerBytes = le32 (gScratch + 12);
++  if (le32 (gScratch + 8) != 0x00010000 || headerBytes < 92 || headerBytes > 4096 ||
++      le32 (gScratch + 20) || le64 (gScratch + 24) != 1 ||
++      rootCrc32 (gScratch, headerBytes, true) != le32 (gScratch + 16)) {
++    *why = "GPT header CRC/revision";
++    return false;
++  }
++  uint64_t backup = le64 (gScratch + 32), first = le64 (gScratch + 40), last = le64 (gScratch + 48);
++  uint32_t entriesCrc = le32 (gScratch + 88);
++  uint64_t entriesLba = le64 (gScratch + 72);
++  uint32_t count = le32 (gScratch + 80);
++  layout->gptHeaderCrc = le32 (gScratch + 16);
++  layout->gptEntriesCrc = entriesCrc;
++  layout->gptEntriesLba = entriesLba;
++  layout->gptEntryCount = count;
++  if (entriesLba < 2 || entriesLba > 64 || !count || count > 128) {
++    *why = "GPT geometry";
++    return false;
++  }
++  uint32_t blocks = (count * 128 + 4095) / 4096;
++  // This path uses READ(10), so reject geometry beyond its actual LBA range.
++  if (first < entriesLba + blocks || last < first || backup <= last || backup > UINT32_MAX ||
++      backup - last <= blocks) {
++    *why = "GPT usable range";
++    return false;
++  }
++  gRootDiagnostic.stage = "GPT entries";
++  if (hostRead4k (0, entriesLba, blocks, gScratch) != kIOReturnSuccess) {
++    *why = "GPT entries read";
++    return false;
++  }
++  if (rootCrc32 (gScratch, count * 128) != entriesCrc) {
++    *why = "GPT entries CRC";
++    return false;
++  }
++  static const char wanted[] = "userdata";
++  bool found = false;
++  for (uint32_t index = 0; index < count; index++) {
++    const uint8_t *entry = gScratch + index * 128;
++    if (!rootEntryUsed (entry)) continue;
++    uint64_t entryFirst = le64 (entry + 32), entryLast = le64 (entry + 40);
++    if (entryFirst < first || entryLast < entryFirst || entryLast > last) {
++      *why = "GPT partition bounds";
++      return false;
++    }
++    for (uint32_t prior = 0; prior < index; ++prior) {
++      const uint8_t *other = gScratch + prior * 128;
++      if (rootEntryUsed (other) && entryFirst <= le64 (other + 40) && le64 (other + 32) <= entryLast) {
++        *why = "GPT partition overlap";
++        return false;
++      }
++    }
++    bool match = true;
++    for (unsigned c = 0; c < sizeof (wanted); c++) {
++      if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) {
++        match = false;
++        break;
++      }
++    }
++    if (match) {
++      if (found) {
++        *why = "duplicate userdata partition";
++        return false;
++      }
++      layout->userdataFirst = le64 (entry + 32);
++      layout->userdataLast = le64 (entry + 40);
++      found = true;
++    }
++  }
++  if (!found || layout->userdataLast < layout->userdataFirst) {
++    *why = "no userdata partition";
++    return false;
++  }
++  gRootDiagnostic.first = layout->userdataFirst;
++  gRootDiagnostic.last = layout->userdataLast;
++  gRootDiagnostic.stage = "root manifest";
++  // First block of the partition: manifest if the root image was flashed, ext4 otherwise.
++  if (hostRead4k (0, layout->userdataFirst, 1, gScratch) != kIOReturnSuccess) {
++    *why = "userdata first block read";
++    return false;
++  }
++  layout->magic0 = le32 (gScratch);
++  layout->magic1 = le32 (gScratch + 4);
++  layout->ext4Magic = uint32_t (gScratch[1080]) | (uint32_t (gScratch[1081]) << 8);
++  layout->ext4Blocks = le32 (gScratch + 1028);
++  layout->manifestStatus = 1;
++  if (layout->magic0 == 0x474e4853U && layout->magic1 == 0x544f4f52U) {        // "SHNGROOT"
++    uint32_t version = le32 (gScratch + 8), n = le32 (gScratch + 12);
++    uint64_t imageBytes = le64 (gScratch + 16);
++    layout->manifestStatus = 2;
++    // Version 1 holds windows only. Version 2 adds data objects (flags 3, 4096-byte blocks), which are read
++    // by the kernel and never published as block devices; a version 1 parser refuses such a manifest.
++    if ((version == 1 && n && n <= 4) || (version == 2 && n && n <= 8)) {
++      SHA256_CTX context;
++      uint8_t digest[32];
++      SHA256_Init (&context);
++      SHA256_Update (&context, gScratch, 4064);
++      SHA256_Final (digest, &context);
++      layout->manifestStatus = 3;
++      if (memcmp (digest, gScratch + 4064, 32) == 0) {
++        uint64_t partitionBytes = (layout->userdataLast - layout->userdataFirst + 1) * 4096ULL;
++        layout->manifestStatus = 4;
++        bool bounds = imageBytes >= 4096 && !(imageBytes & 4095) && imageBytes <= partitionBytes;
++        for (uint32_t index = 0; index < n && bounds; index++) {
++          const uint8_t *entry = gScratch + 24 + 128 * index;
++          uint64_t offset = le64 (entry + 32), size = le64 (entry + 40);
++          const bool isWindow = le32 (entry + 48) == 512 && le32 (entry + 52) == 1;
++          const bool isObject = version == 2 && le32 (entry + 48) == 4096 && le32 (entry + 52) == 3;
++          if ((offset & 4095) || offset < 4096 || (isWindow && (size & 511)) || !size || offset >= imageBytes ||
++              size > imageBytes - offset || ((size + 4095) & ~4095ULL) > imageBytes - offset) {
++            bounds = false;
++            break;
++          }
++          if ((!isWindow && !isObject) || (isWindow && layout->windows == 4) || (isObject && layout->objects == 4)) {
++            layout->manifestStatus = 7; bounds = false; break;
++          }
++          unsigned length = 0;
++          while (length < 32 && entry[length] >= 0x20 && entry[length] <= 0x7e) ++length;
++          if (!length || length == 32 || entry[length] != 0) {
++            layout->manifestStatus = 5; bounds = false; break;
++          }
++          for (uint32_t prior = 0; prior < layout->windows + layout->objects; ++prior) {
++            const RootWindow &other = prior < layout->windows ? layout->window[prior] : layout->object[prior - layout->windows];
++            if (!strcmp (reinterpret_cast<const char *> (entry), other.name)) {
++              layout->manifestStatus = 5; bounds = false; break;
++            }
++            // Include the final sector padding that a physical 4K read fetches.
++            if (offset < other.offset + ((other.size + 4095) & ~4095ULL) &&
++                other.offset < offset + ((size + 4095) & ~4095ULL)) {
++              layout->manifestStatus = 6; bounds = false; break;
++            }
++          }
++          if (!bounds) break;
++          RootWindow &slot = isWindow ? layout->window[layout->windows++] : layout->object[layout->objects++];
++          memcpy (slot.name, entry, 32);
++          slot.name[31] = 0;
++          slot.offset = offset;
++          slot.size = size;
++          memcpy (slot.sha256, entry + 56, 32);
++        }
++        if (bounds && !layout->windows) {
++          layout->manifestStatus = 7;
++          bounds = false;
++        }
++        if (bounds) {
++          layout->imageBytes = imageBytes;
++          layout->manifestStatus = 0;
++        } else {
++          layout->windows = layout->objects = 0;
++        }
++      }
++    }
++  }
++  gRootDiagnostic.magic0 = layout->magic0;
++  gRootDiagnostic.magic1 = layout->magic1;
++  gRootDiagnostic.manifest = layout->manifestStatus;
++  gRootDiagnostic.windows = layout->windows;
++  return true;
++}
+diff --git a/b4q/inner/rings.cpp b/b4q/inner/rings.cpp
+new file mode 100644
+index 0000000..c4563ea
+--- /dev/null
++++ b/b4q/inner/rings.cpp
+@@ -0,0 +1,44 @@
++// GPU_HOST_TEST only. Exercise the upstream 6 Max queue with an independent
++// PM4 decoder in place of its hardware submission callback.
++#include <cassert>
++#include <cstdio>
++#include "AdrenoPM4.h"
++#include "YudiTurnipA730.cpp"
++static uint64_t tick;
++uint64_t GpuNow(void) {return ++tick;}
++uint64_t GpuNsToAbs(uint64_t n) {return n;}
++uint64_t GpuAbsToNs(uint64_t n) {return n;}
++struct Mock { uint32_t fence,done; };
++static uint32_t completed(void *cookie) {return static_cast<Mock *>(cookie)->done;}
++static IOReturn submit(void *cookie,uint32_t context,bool hasIbs,const uint32_t *words,
++                       size_t n,uint32_t *fence) {
++    AdrenoPM4Packet p[4]={};
++    size_t count=0;
++    assert(context==1 && hasIbs && n==12);
++    assert(AdrenoPM4Plan(words,n,p,4,&count)==AdrenoPM4Success && count==4);
++    assert(p[0].identifier==0x3f && p[1].identifier==0x17 &&
++           p[2].identifier==0x17 && p[3].identifier==0x3f);
++    assert(words[1]==0x40000000 && !words[2] && words[3]==64);
++    assert(words[9]==0x40004000 && !words[10] && words[11]==64);
++    *fence=++static_cast<Mock *>(cookie)->fence;
++    return kIOReturnSuccess;
++}
++int main() {
++    Mock state={};
++    YudiA730Rings queues;
++    assert(queues.init(&state,submit,completed));
++    GpuIb ibs[2]={{0x40000000,64,GpuIbBegins},{0x40004000,64,GpuIbBegins}};
++    uint32_t seq=0;
++    for (unsigned i=0;i<4;i++) {
++        assert(queues.submit(i,1,ibs,2,&seq)==kIOReturnSuccess && seq==1);
++        assert(queues.completed(i)==0);
++    }
++    for (unsigned i=0;i<4;i++) {
++        ++state.done;
++        queues.look();
++        for (unsigned j=0;j<4;j++) assert(queues.completed(j)==(j<=i?1u:0u));
++    }
++    queues.stop();
++    assert(queues.submit(0,1,ibs,2,&seq)==kIOReturnNotReady && state.fence==4);
++    puts("PASS Yudi Turnip A730: 4 queues, PM4 packet checks, ordered fence completion, stopped queue rejected (mock)");
++}
+diff --git a/b4q/inner/root.cpp b/b4q/inner/root.cpp
+new file mode 100644
+index 0000000..8fa52cb
+--- /dev/null
++++ b/b4q/inner/root.cpp
+@@ -0,0 +1,118 @@
++// Read-only Pong layout adapter. Serialized single-caller interface during early boot.
++#include "board.h"
++#ifdef B4Q_XNU
++#include <libkern/libkern.h>
++#include <libkern/crypto/sha2.h>
++#else
++#include <string.h>
++#include <CommonCrypto/CommonDigest.h>
++#define SHA256_CTX CC_SHA256_CTX
++#define SHA256_Init CC_SHA256_Init
++#define SHA256_Update CC_SHA256_Update
++#define SHA256_Final CC_SHA256_Final
++#endif
++
++namespace {
++constexpr int kDataMax=16384;
++constexpr int kIOReturnSuccess=0;
++struct {
++    const char *stage;
++    uint64_t first,last;
++    uint32_t magic0,magic1,manifest,windows;
++} gRootDiagnostic;
++B4QRead transport;
++void *readCookie;
++B4QWindow disk;
++int hostRead4k(unsigned lun,uint64_t lba,unsigned count,void *out) {
++    if (lun!=0 || !count || count>4) return -1;
++    if (!b4q_read10(&disk,lba,count,out,kDataMax,transport,readCookie)) return -1;
++    if (lba==1) {
++        const auto *header=static_cast<const uint8_t *>(out);
++        uint64_t last=0;
++        for (int i=39;i>=32;i--) last=(last<<8)|header[i];
++        if (last!=disk.blocks-1) return -1;
++    }
++    return 0;
++}
++#include "pong/RootLayout.h"
++}
++
++int b4q_root_layout(uint64_t blocks,B4QRead read,void *ctx,B4QRoot *result) {
++    if (!read || !result || blocks<16 || blocks>0x100000000ULL || transport) return 0;
++    RootLayout layout={};
++    const char *why=nullptr;
++    disk={0,blocks};
++    readCookie=ctx;
++    transport=read;
++    bool found=findRootLayout(&layout,&why);
++    transport=nullptr;
++    readCookie=nullptr;
++    if (!found || layout.manifestStatus || layout.windows!=3 || layout.objects!=3 ||
++        layout.userdataLast>=blocks || layout.gptEntriesLba!=2 || le32(gScratch+8)!=2) return 0;
++    const char *names[]={"OS","SystemOS","App"};
++    const char *tables[]={"OS.vroot","SystemOS.vroot","App.vroot"};
++    B4QRoot r={};
++    r.disk=disk;
++    r.userdata={layout.userdataFirst,layout.userdataLast-layout.userdataFirst+1};
++    for (unsigned i=0;i<3;i++) {
++        const RootWindow &win=layout.window[i],&obj=layout.object[i];
++        if (strcmp(win.name,names[i]) || strcmp(obj.name,tables[i])) return 0;
++        r.offset[i]=win.offset;
++        r.bytes[i]=win.size;
++        r.table_offset[i]=obj.offset;
++        r.table_bytes[i]=obj.size;
++    }
++    *result=r;
++    return 1;
++}
++
++/* Translate aligned 512-byte volume reads to bounded 4K reads. The caller
++ * must discard the entire result on an I/O error. No device is published. */
++int b4q_volume_read(const B4QRoot *r,unsigned volume,uint64_t offset,void *ptr,size_t bytes,
++                    B4QRead read,void *ctx) {
++    if (!r || volume>=3 || !ptr || !bytes || (bytes&511) || (offset&511) ||
++        offset>=r->bytes[volume] || bytes>r->bytes[volume]-offset ||
++        r->userdata.blocks>0x100000000ULL ||
++        r->offset[volume]>=r->userdata.blocks*4096 ||
++        r->bytes[volume]>r->userdata.blocks*4096-r->offset[volume]) return 0;
++    uint64_t at=r->offset[volume]+offset;
++    auto data=static_cast<uint8_t *>(ptr);
++    while (bytes) {
++        unsigned skip=at&4095;
++        if (!skip && bytes>=4096) {
++            unsigned count=bytes/4096>32?32:unsigned(bytes/4096);
++            if (!b4q_read10(&r->userdata,at/4096,count,data,bytes,read,ctx)) return 0;
++            bytes-=count*4096; data+=count*4096; at+=count*4096;
++        } else {
++            if (!b4q_read10(&r->userdata,at/4096,1,gScratch,4096,read,ctx)) return 0;
++            unsigned n=bytes<4096-skip?unsigned(bytes):4096-skip;
++            memcpy(data,gScratch+skip,n);
++            bytes-=n; data+=n; at+=n;
++        }
++    }
++    return 1;
++}
++
++#ifdef B4Q_XNU
++/* No phone identifiers or disk contents are linked into the kernel. */
++#include "synthetic.h"
++static int fixture(void *,const uint8_t cmd[32],void *dest,size_t bytes) {
++    uint32_t lba=0;
++    for (unsigned i=18;i<=21;i++) lba=(lba<<8)|cmd[i];
++    if (cmd[16]!=0x28 || cmd[2] || bytes!=4096) return -1;
++    if (lba==1 || lba==2 || lba==8) {
++        memcpy(dest,fixture_data+(lba==8?8192:(lba-1)*4096),4096);
++    } else if (lba==9 || lba==10) {
++        memset(dest,int(lba),bytes);
++    } else return -1;
++    return 4096;
++}
++int b4q_root_demo(void) {
++    B4QRoot r={};
++    uint8_t buf[1024];
++    return b4q_root_layout(128,fixture,nullptr,&r) && r.userdata.first==8 &&
++           b4q_volume_read(&r,0,3584,buf,sizeof buf,fixture,nullptr) &&
++           buf[0]==9 && buf[511]==9 && buf[512]==10 && buf[1023]==10 &&
++           !b4q_volume_read(&r,0,8192,buf,sizeof buf,fixture,nullptr);
++}
++#endif
+diff --git a/b4q/inner/stm.c b/b4q/inner/stm.c
+new file mode 100644
+index 0000000..45640c0
+--- /dev/null
++++ b/b4q/inner/stm.c
+@@ -0,0 +1,67 @@
++#include "board.h"
++
++/* FST2CA78Y I2C event layout. The caller serializes delivery, cancellation
++ * and open/close. A generation invalidates completions from before a fold. */
++uint16_t b4q_inner_open(B4QTouch *s,int open) {
++    if (!s || s->open==(open==1)) return 0;
++    uint16_t cancel=s->active;
++    s->active=0;
++    ++s->generation;
++    s->open=(open==1);
++    return cancel;
++}
++
++/* Decode a whole FIFO batch atomically. The caller may dispatch points only
++ * on success. On an overrun, flush the active slots by closing the surface. */
++int b4q_decode(B4QTouch *s,uint32_t generation,const uint8_t *p,size_t n,
++               B4QPoint *out,size_t cap) {
++    if (!s || !s->open || generation!=s->generation || !p || !out ||
++        !n || n%16 || n>31*16 || n/16!=1u+(p[7]&31)) return -1;
++    B4QPoint points[31];
++    uint16_t active=s->active;
++    size_t used=0;
++    for (;n;n-=16,p+=16) {
++        if (p[0]==0) return -1;
++        if (p[0]&3) {
++            if ((p[0]&3)==1 && p[1]==1 && ((p[0]>>2)&15)==1) return -2;
++            continue;
++        }
++        unsigned id=(p[0]>>2)&15,phase=p[0]>>6;
++        if (!phase || id>=10) return -1;
++        unsigned type=((p[6]>>6)<<2)|(p[7]>>6);
++        unsigned x=((unsigned)p[1]<<4)|(p[3]>>4);
++        unsigned y=((unsigned)p[2]<<4)|(p[3]&15);
++        unsigned bit=1u<<id;
++        if (type!=0 && type!=3 && type!=6) {
++            if (!(active&bit)) continue;
++            phase=3;  /* palm transition cancels the existing finger */
++        }
++        if (phase==3) {
++            if (!(active&bit)) continue;
++            active&=~bit;
++            x=y=0;
++        } else {
++            if (x>4094 || y>4094 || ((phase==1)==!!(active&bit))) return -1;
++            active|=bit;
++        }
++        if (used>=cap) return -1;
++        points[used++]=(B4QPoint){(x*1079u+2047)/4094,(y*2639u+2047)/4094,
++                                  id,phase,phase==3 ? 0 : p[6]&63};
++    }
++    for (size_t i=0;i<used;i++) out[i]=points[i];
++    s->active=active;
++    return (int)used;
++}
++
++int b4q_poll(B4QTouch *s,B4QEventRead read,void *ctx,B4QPoint *out,size_t cap) {
++    if (!s || !s->open || !read || !out) return -1;
++    uint32_t generation=s->generation;
++    const uint8_t first[2]={0,0x60},burst[2]={0xed,0};
++    uint8_t events[31*16];
++    if (read(ctx,0x49,first,events,16)!=16) return -1;
++    if (!events[0]) return 0;
++    unsigned rest=events[7]&31;
++    if (rest>30) return -2;
++    if (rest && read(ctx,0x49,burst,events+16,16*rest)!=(int)(16*rest)) return -1;
++    return b4q_decode(s,generation,events,16*(rest+1),out,cap);
++}
+diff --git a/b4q/inner/test.cpp b/b4q/inner/test.cpp
+new file mode 100644
+index 0000000..8c311b8
+--- /dev/null
++++ b/b4q/inner/test.cpp
+@@ -0,0 +1,200 @@
++#include "efi.h"
++#include <cassert>
++#include <cstdio>
++#include <cstring>
++#include <cstdlib>
++#include <vector>
++#include <algorithm>
++
++using Buffer=std::vector<uint8_t>;
++static Buffer load(const char *file) {
++    FILE *f=fopen(file,"rb");
++    assert(f);
++    fseek(f,0,SEEK_END);
++    long n=ftell(f);
++    assert(n>0 && n<65536);
++    rewind(f);
++    Buffer bytes(n);
++    assert(fread(bytes.data(),1,n,f)==size_t(n));
++    fclose(f);
++    return bytes;
++}
++
++struct Replay {
++    Buffer gpt,manifest,apfs;
++    uint64_t user=0;
++    size_t calls=0;
++    bool shortRead=false;
++};
++
++static int readCommand(void *cookie,const uint8_t cmd[32],void *ptr,size_t n) {
++    auto &r=*static_cast<Replay *>(cookie);
++    ++r.calls;
++    assert(cmd[0]==1 && cmd[1]==0x40 && !cmd[2] && !cmd[3] && cmd[16]==0x28);
++    uint32_t len=0;
++    uint64_t lba=0;
++    for (int i=0;i<4;i++) {
++        len=(len<<8)+cmd[12+i];
++        lba=(lba<<8)+cmd[18+i];
++    }
++    assert(len==n && n==4096u*(cmd[23]*256u+cmd[24]) && n<=131072);
++    if (r.shortRead) return int(n-1);
++    if (lba && lba<=r.gpt.size()/4096 && n<=r.gpt.size()-(lba-1)*4096)
++        memcpy(ptr,r.gpt.data()+(lba-1)*4096,n);
++    else if (lba==r.user && n==4096)
++        memcpy(ptr,r.manifest.data(),n);
++    else if (lba==r.user+1 && n==4096)
++        memcpy(ptr,r.apfs.data(),n);
++    else if (lba==r.user+2 && n==4096)
++        memset(ptr,0x5a,n);
++    else return -1;
++    return int(n);
++}
++
++static Replay *fixture;
++static EFI_STATUS efiRead(EFI_BLOCK_IO_PROTOCOL *io,UINT32 id,EFI_LBA lba,UINTN bytes,VOID *dest) {
++    assert(io->Media->MediaId==id && !(uintptr_t(dest)&4095) && bytes==4096);
++    uint8_t cmd[32]={1,0x40};
++    cmd[14]=16; cmd[16]=0x28; cmd[24]=1;
++    for (int i=21;i>=18;i--) {cmd[i]=uint8_t(lba);lba>>=8;}
++    return readCommand(fixture,cmd,dest,bytes)==4096?0:1;
++}
++static void efi(Replay &r,uint64_t blocks) {
++    fixture=&r;
++    EFI_BLOCK_IO_MEDIA media={};
++    media.MediaPresent=1; media.MediaId=8; media.BlockSize=4096;
++    media.IoAlign=4096; media.LastBlock=blocks-1;
++    EFI_BLOCK_IO_PROTOCOL io={};
++    io.ReadBlocks=efiRead; io.Media=&media;
++    B4QEfi session={};
++    alignas(4096) uint8_t bounce[4096];
++    uint8_t dst[4096];
++    B4QRoot root={};
++    assert(!b4q_efi_open(&session,&io,bounce+1,sizeof bounce));
++    media.LogicalPartition=1;
++    assert(!b4q_efi_open(&session,&io,bounce,sizeof bounce));
++    media.LogicalPartition=0;
++    assert(b4q_efi_open(&session,&io,bounce,sizeof bounce));
++    assert(b4q_root_layout(session.blocks,b4q_efi_read,&session,&root));
++    assert(b4q_volume_read(&root,0,0,dst,4096,b4q_efi_read,&session));
++    assert(!memcmp(dst,r.apfs.data(),4096));
++    ++media.MediaId;
++    assert(!b4q_volume_read(&root,0,0,dst,4096,b4q_efi_read,&session));
++    assert(!session.io);
++    assert(b4q_efi_open(&session,&io,bounce,sizeof bounce));
++    b4q_efi_close(&session);
++    assert(!b4q_volume_read(&root,0,0,dst,4096,b4q_efi_read,&session));
++    fixture=nullptr;
++    puts("PASS EFI Block I/O read-only replay: whole medium, alignment, MediaId change, close");
++}
++
++static void storage(uint64_t blocks,uint64_t apfsSize) {
++    Replay r{load("gpt.bin"),load("sample.bin"),load("nx.bin")};
++    uint64_t count=0;
++    assert(r.apfs.size()==4096 && r.manifest.size()==4096);
++    assert(b4q_partition(r.gpt.data(),r.gpt.size(),blocks,40,"userdata",&r.user,&count));
++    efi(r,blocks);
++    B4QRoot root={};
++    assert(b4q_root_layout(blocks,readCommand,&r,&root));
++    assert(root.userdata.first==r.user && root.userdata.blocks==count);
++    assert(root.bytes[0]==apfsSize && root.table_bytes[2]==4096);
++    uint8_t data[4096];
++    assert(b4q_volume_read(&root,0,0,data,sizeof data,readCommand,&r));
++    assert(b4q_nx(data,sizeof data,root.bytes[0]));
++    assert(b4q_volume_read(&root,0,3584,data,1024,readCommand,&r));
++    assert(!memcmp(data,r.apfs.data()+3584,512) && data[512]==0x5a && data[1023]==0x5a);
++    size_t calls=r.calls;
++    assert(!b4q_volume_read(&root,0,513,data,512,readCommand,&r));
++    assert(!b4q_volume_read(&root,3,0,data,512,readCommand,&r));
++    assert(!b4q_volume_read(&root,0,apfsSize-512,data,1024,readCommand,&r));
++    assert(!b4q_volume_read(&root,0,UINT64_MAX-511,data,1024,readCommand,&r));
++    assert(!b4q_read10(&root.userdata,0,2,data,sizeof data,readCommand,&r));
++    assert(!b4q_read10(&root.userdata,count,1,data,sizeof data,readCommand,&r));
++    assert(calls==r.calls);
++    r.shortRead=true;
++    assert(!b4q_volume_read(&root,0,0,data,sizeof data,readCommand,&r));
++    r.shortRead=false;
++    assert(!b4q_root_layout(blocks+1,readCommand,&r,&root));
++    for (size_t i:{16,4096}) {
++        r.gpt[i]^=1;
++        assert(!b4q_root_layout(blocks,readCommand,&r,&root));
++        r.gpt[i]^=1;
++    }
++    r.manifest=load("yudi.bin");
++    assert(b4q_root_layout(blocks,readCommand,&r,&root));
++    assert(root.offset[0]==1048576 && root.bytes[0]==14493417472ULL);
++    assert(root.table_offset[2]+root.table_bytes[2]<=17603493888ULL);
++    r.manifest[4064]^=1;
++    assert(!b4q_root_layout(blocks,readCommand,&r,&root));
++    r.manifest=load("overlap.bin");
++    assert(!b4q_root_layout(blocks,readCommand,&r,&root));
++    puts("PASS UFS offline: Samsung sda40 GPT, Yudi 3 volumes + 3 objects, Pong parser, APFS NXSB + 512/4096, corrupt and short reads");
++}
++
++struct Fifo { uint8_t raw[32]; unsigned calls; bool shortRead; };
++static int touchRead(void *ctx,uint8_t addr,const uint8_t cmd[2],uint8_t *buf,size_t n) {
++    auto *f=static_cast<Fifo *>(ctx);
++    assert(addr==0x49 && n==16 && f->calls<2);
++    assert(f->calls ? (cmd[0]==0xed && cmd[1]==0) : (cmd[0]==0 && cmd[1]==0x60));
++    memcpy(buf,f->raw+16*f->calls++,n);
++    return f->shortRead && f->calls==2?0:16;
++}
++static void touch() {
++    B4QTouch t={};
++    B4QPoint out[31]={};
++    Fifo f={{0x40,0,0,0,0,0,20,1},0,false};
++    f.raw[16]=0x64; // press on slot 9
++    f.raw[17]=f.raw[18]=0xff;
++    f.raw[19]=0xee;
++    assert(b4q_poll(&t,touchRead,&f,out,31)<0 && !f.calls);
++    b4q_inner_open(&t,1);
++    unsigned gen=t.generation;
++    f.shortRead=true;
++    assert(b4q_poll(&t,touchRead,&f,out,31)<0 && !t.active);
++    f.calls=0;
++    f.shortRead=false;
++    assert(b4q_poll(&t,touchRead,&f,out,31)==2 && t.active==513);
++    assert(out[0].pressure==20 && out[1].x==1079 && out[1].y==2639 && out[1].id==9);
++    uint8_t move[16]={0x80,0x7f,0x7f,0xff};
++    assert(b4q_decode(&t,gen,move,16,out,1)==1 && out[0].x==540 && out[0].y==1320);
++    move[6]=move[7]=0x40; // palm
++    assert(b4q_decode(&t,gen,move,16,out,1)==1 && out[0].action==3 && t.active==512);
++    assert(b4q_inner_open(&t,0)==512 && !t.active);
++    b4q_inner_open(&t,1);
++    assert(b4q_decode(&t,gen,f.raw,32,out,2)<0 && !t.active);
++    gen=t.generation;
++    assert(b4q_decode(&t,gen,f.raw,32,out,1)<0 && !t.active);
++    assert(b4q_decode(&t,gen,f.raw,31,out,2)<0);
++    f.raw[16]=0x68;
++    assert(b4q_decode(&t,gen,f.raw,32,out,2)<0 && !t.active);
++    uint8_t overflow[16]={5,1};
++    assert(b4q_decode(&t,gen,overflow,16,out,1)==-2);
++    uint8_t ten[160]={};
++    for (unsigned i=0;i<10;i++) ten[16*i]=0x40|(i<<2);
++    ten[7]=9;
++    assert(b4q_decode(&t,gen,ten,sizeof ten,out,10)==10 && t.active==1023);
++    for (unsigned i=0;i<10;i++) ten[16*i]|=0xc0;
++    assert(b4q_decode(&t,gen,ten,sizeof ten,out,10)==10 && !t.active);
++    puts("PASS STM FST2CA78Y: first + burst, ten slots, portrait, palms, fold cancellation, stale/invalid batches, FIFO overflow");
++}
++
++int main(int argc,char **argv) {
++    assert(argc==3);
++    Buffer profile=load("board.bin");
++    B4QBoard b={};
++    assert(profile.size()==sizeof b);
++    memcpy(&b,profile.data(),sizeof b);
++    assert(b4q_diagnostics(&b));
++    storage(strtoull(argv[1],nullptr,10),strtoull(argv[2],nullptr,10));
++    touch();
++    B4QGpuStats g={};
++    uint64_t bytes=(1080u*2640*4+16383)&~16383u;
++    assert(!b4q_gpu_rehearse(0x07040001,bytes,&g));
++    assert(!b4q_gpu_rehearse(b.chip,bytes-4096,&g));
++    for (unsigned i=0;i<3;i++) {
++        assert(b4q_gpu_rehearse(b.chip,bytes,&g));
++        assert(g.leaves==bytes/4096 && g.packets==1);
++    }
++    printf("PASS A730v3 offline 1080x2640 BGRA: %u CPU pages, %u GPU leaves, %u table pages, map/audit/overlap/unmap x3, PM4 NOP\n",
++           unsigned(bytes/16384),g.leaves,g.tables);
++}
+diff --git a/b4q/inner/ufs.c b/b4q/inner/ufs.c
+new file mode 100644
+index 0000000..3b3d12d
+--- /dev/null
++++ b/b4q/inner/ufs.c
+@@ -0,0 +1,23 @@
++#include "board.h"
++
++/* A synchronous READ(10) UPIU, tag 0, for the primary user LU only.
++ * The provider must serialize slot 0, check response/OCS and return the
++ * completed byte count, or a negative error. No write or management CDB. */
++int b4q_read10(const B4QWindow *w,uint64_t rel,unsigned count,void *dest,size_t cap,
++               B4QRead read,void *opaque) {
++    if (!w || !dest || !read || !count || count>32 || cap<4096u*count ||
++        w->first>UINT32_MAX || w->blocks>0x100000000ULL-w->first ||
++        rel>=w->blocks || count>w->blocks-rel) return 0;
++    uint32_t lba=(uint32_t)(w->first+rel);
++    unsigned bytes=count*4096u;
++    uint8_t cmd[32]={1,0x40};
++    cmd[13]=(uint8_t)(bytes>>16);
++    cmd[14]=(uint8_t)(bytes>>8);
++    cmd[16]=0x28;
++    cmd[18]=(uint8_t)(lba>>24);
++    cmd[19]=(uint8_t)(lba>>16);
++    cmd[20]=(uint8_t)(lba>>8);
++    cmd[21]=(uint8_t)lba;
++    cmd[24]=(uint8_t)count;
++    return read(opaque,cmd,dest,bytes)==(int)bytes;
++}
+diff --git a/b4q/inner_board.py b/b4q/inner_board.py
+new file mode 100644
+index 0000000..d6ead47
+--- /dev/null
++++ b/b4q/inner_board.py
+@@ -0,0 +1,38 @@
++"""Select only the inner touchscreen. Never publish a live IOKit match from an Android FDT."""
++import struct,sys
++from shared import project
++sys.path.insert(0,str(project/'sources/UniXNU-adt/scripts'))
++from unixnu.devicetree import read_fdt
++
++def expect(ok,field):
++    if not ok: raise ValueError('Unexpected B4Q '+field)
++
++def profile(tree=None):
++    tree=tree or read_fdt((project/'private/4ef/live.raw').read_bytes())
++    expect(tree.cells('qcom,board-id')==[0x10008,10] and tree.cells('qcom,msm-id')==[0x212,0x10000]
++           and tree.strings('model')==['Samsung B4Q PROJECT (board-id,10)'],'Samsung board')
++    def node(name,parent='soc'):
++        nodes=[n for n in tree.walk() if n.name==name and n.parent and n.parent.name==parent and n.enabled()]
++        expect(len(nodes)==1,name)
++        return nodes[0]
++    expect(node('splash_region','reserved-memory').cells('reg')==[0,0xb8000000,0,0x2b00000],'UEFI display reservation')
++    hc=node('ufshc@1d84000')
++    kgsl=node('qcom,kgsl-3d0@3d00000')
++    smmu=node('kgsl-smmu@3da0000')
++    gmu=node('qcom,gmu@3d69000')
++    touch=node('touchscreen@49','i2c@a80000')
++    for n,base,size in [(hc,0x1d84000,0x3000),(kgsl,0x3d00000,0x40000),
++                        (smmu,0x3da0000,0x40000),(gmu,0x3d68000,0x37000),
++                        (touch.parent,0xa80000,0x4000)]:
++        expect(n.cells('reg')[:2]==[base,size],n.name+' register range')
++    expect('qcom,ufshc' in hc.strings('compatible') and hc.cells('interrupts')==[0,265,4],'UFS')
++    expect(kgsl.cells('qcom,chipid')==[0x07030002] and kgsl.cells('interrupts')[:3]==[0,300,4],'A730v3')
++    expect(touch.strings('compatible')==['stm,stm_ts'] and touch.cells('reg')==[0x49] and
++           touch.strings('trusted-touch-type')==['primary'] and touch.cells('sec,max_coords')==[4095,4095] and
++           touch.strings('sec,firmware_name')==['tsp_stm/fst2ca78y_b4.bin'] and
++           touch.cells('sec,irq_gpio')[1:]==[51,0],'STM primary panel')
++    return struct.pack('<9I',1,hc.cells('reg')[0],kgsl.cells('reg')[0],kgsl.cells('qcom,chipid')[0],
++                       smmu.cells('reg')[0],gmu.cells('reg')[0],touch.parent.cells('reg')[0],
++                       touch.cells('reg')[0],touch.cells('sec,irq_gpio')[1])
++
++if __name__=='__main__': print(profile().hex())
+diff --git a/b4q/inner_build.py b/b4q/inner_build.py
+new file mode 100644
+index 0000000..83da896
+--- /dev/null
++++ b/b4q/inner_build.py
+@@ -0,0 +1,52 @@
++"""Compile B4Q-only code with the same ABI and headers as the running XNU candidate."""
++import os,sys,json,subprocess as sp
++from pathlib import Path
++from shared import core,project,repo,build
++
++here=repo/'b4q/inner'
++pm4=project/'sources/AdrenoPM4'
++smmu=project/'build/A730-reference/kernel/ArmSmmu4K'
++out=build/'inner'
++common=[here/p for p in ('diag.c','gpu.c','stm.c','ufs.c')]+[smmu/'ArmSmmu4KPaged.c',pm4/'AdrenoPM4.c']
++includes=['-I'+str(p) for p in (here,smmu,pm4)]
++
++def compile_xnu():
++    os.environ.update(UNIXNU_XNU_ARCH='arm64e',UNIXNU_IOS_VERSION='27.0',ZERO_AR_DATE='1')
++    sys.path.insert(0,str(core/'scripts'))
++    import kernel_target
++    w=Path((build/'platform/build/4ef/sdkdir').read_text().strip())
++    sdk=w/'.deps/sdk/usr/local/lib/kernel'
++    rec=w/'BUILD/kernel-macosx/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/prng_random.o.json'
++    r=json.loads(rec.read_text().strip().rstrip(','))
++    args=r['arguments']
++    if args[1:5]!=['-xc',r['file'],'-o','prng_random.o'] or set(args)&{'-MF','-MJ','-MT','-MD'}:
++        raise ValueError('Review kernel compilation database')
++    out.mkdir(parents=True,exist_ok=True)
++    objects=[]
++    for src in common:
++        obj=out/(src.stem+'.o')
++        sp.run([*args[:2],src,'-o',obj,*args[5:],*includes,'-DB4Q_XNU=1'],cwd=r['directory'],check=True)
++        kernel_target.check_object(obj.read_bytes(),src.name)
++        objects.append(obj)
++    from fixtures import synthetic
++    fixture=synthetic()
++    (out/'synthetic.h').write_text('static const uint8_t fixture_data[]={'+
++                                   ','.join(map(str,fixture))+'};\n')
++    cxx=json.loads((w/'.deps/driver-build/build/armcpu/compile-command.json').read_text())
++    if cxx[1]!='-xc++' or not cxx[2].endswith('/ArmCpu.cpp') or cxx[3]!='-o':
++        raise ValueError('Unexpected XNU driver recipe')
++    driver=build/'platform/build/4ef/platform/IOPlatformExpert.cpo.json'
++    cwd=json.loads(driver.read_text().strip().rstrip(','))['directory']
++    obj=out/'root.o'
++    sp.run([*cxx[:2],here/'root.cpp','-o',obj,*cxx[5:],*includes,'-I'+str(out),'-DB4Q_XNU=1'],
++           cwd=cwd,check=True)
++    kernel_target.check_object(obj.read_bytes(),'root.cpp')
++    objects.append(obj)
++    import tempfile,shutil
++    with tempfile.TemporaryDirectory(dir=out) as tmp:
++        lib=Path(tmp)/'libB4QInner.a'
++        sp.run(['/opt/homebrew/opt/llvm/bin/llvm-ar','rcsD',lib,*objects],check=True)
++        shutil.copyfile(lib,sdk/lib.name)
++        os.replace(lib,out/lib.name)
++    print('PASS',len(objects),'arm64e objects, B4Q inner panel only')
++if __name__=='__main__': compile_xnu()
+diff --git a/b4q/inner_check.py b/b4q/inner_check.py
+new file mode 100644
+index 0000000..1733a61
+--- /dev/null
++++ b/b4q/inner_check.py
+@@ -0,0 +1,66 @@
++"""Host tests with private snapshots and synthetic events, no device access."""
++import os,tempfile,subprocess as sp,re,struct
++from pathlib import Path
++from inner_board import profile,read_fdt,expect
++from inner_build import out,here,common,includes
++from shared import api,project,repo
++from fixtures import sample_manifest
++
++def run():
++    os.umask(0o077)
++    out.mkdir(parents=True,exist_ok=True)
++    private=project/'private/bringup'
++    hardware=(private/'hardware.txt').read_text()
++    expect('userdata -> /dev/block/sda40' in hardware,'Android partition record')
++    sectors=int(re.search(r'^/sys/block/sda 4096 (\d+)$',hardware,re.M)[1])
++    expect(sectors%8==0,'UFS logical block size')
++    devices=(private/'devices.txt').read_text()
++    section=hardware.split('name:     "sec_touchscreen"',1)[1].split('add device',1)[0]
++    expect(re.search(r'/a80000[.]i2c/i2c-\d+/\d+-0049/input/',devices)
++           and re.findall(r'ABS_MT_\w+.*?min 0, max (\d+)',section)==['9','4094','4094']
++           and '1080x2640x120' in hardware and 'SW_LID' in hardware,'inner panel input')
++    tree=read_fdt((project/'private/4ef/live.raw').read_bytes())
++    for name,key in [('qcom,kgsl-3d0@3d00000','qcom,chipid'),('touchscreen@49','reg'),
++                     ('ufshc@1d84000','reg'),('splash_region','reg')]:
++        node=next(n for n in tree.walk() if n.name==name)
++        old=node.properties[key]
++        node.properties[key]=bytes(len(old))
++        try: profile(tree)
++        except ValueError: pass
++        else: raise ValueError('Failed to reject changed '+name)
++        finally: node.properties[key]=old
++    print('PASS Mu-Silicium B4Q memory and display, FDT negative tests')
++    scratch=project/'build/bringup/scratch.dmg'
++    size=scratch.stat().st_size
++    # Feed the primary GPT only. No actual user content is read, persisted or embedded.
++    with tempfile.TemporaryDirectory(dir=out) as temp:
++        w=Path(temp)
++        (w/'board.bin').write_bytes(profile(tree))
++        (w/'gpt.bin').write_bytes((private/'sda.header').read_bytes()+(private/'sda.entries').read_bytes())
++        with scratch.open('rb') as stream: (w/'nx.bin').write_bytes(stream.read(4096))
++        (w/'sample.bin').write_bytes(sample_manifest(size))
++        windows,objects=[],[]
++        for name,_,_,_,length,off,table,table_size,sha in api['SHNG_VOLUMES']:
++            windows.append((name,off,length,bytes.fromhex(sha)))
++            objects.append((name+'.vroot',table,table_size,bytes(32)))
++        (w/'yudi.bin').write_bytes(api['build_shngroot_v2_header'](windows,objects))
++        objects[0]=(objects[0][0],windows[0][1],objects[0][2],objects[0][3])
++        (w/'overlap.bin').write_bytes(api['build_shngroot_v2_header'](windows,objects))
++        flags=['-O1','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
++               '-fno-omit-frame-pointer','-fno-sanitize-recover=all',*includes]
++        c=[*common,project/'bringup/blocks.c',here/'efi.c']
++        for src in (here/'efi.c',here/'ufs.c'):
++            sp.run(['clang','--target=aarch64-windows-msvc','-ffreestanding','-fno-builtin',
++                    '-fno-stack-protector','-O2','-Wall','-Wextra','-Werror','-c',src,
++                    '-o',out/(src.stem+'.obj')],check=True)
++        sp.run(['clang','-std=c11',*flags,'-c',*c],cwd=w,check=True)
++        sp.run(['clang++','-std=c++17',*flags,'-Wno-deprecated-declarations',
++                here/'test.cpp',here/'root.cpp',*sorted(w.glob('*.o')),'-o',out/'tests'],cwd=w,check=True)
++        sp.run([out/'tests',str(sectors//8),str(size)],cwd=w,check=True,timeout=30)
++        a730=project/'build/A730-reference'
++        sp.run(['clang++','-std=gnu++17',*flags,'-DGPU_HOST_TEST=1',
++                '-I'+str(a730/'tests/kernel/fake'),'-I'+str(a730/'kernel'),
++                '-I'+str(a730),'-I'+str(repo/'package'),here/'rings.cpp',
++                w/'AdrenoPM4.o','-o',out/'rings'],cwd=w,check=True)
++        sp.run([out/'rings'],check=True,timeout=15)
++if __name__=='__main__': run()
+diff --git a/b4q/inputs.py b/b4q/inputs.py
+new file mode 100644
+index 0000000..ec59b3e
+--- /dev/null
++++ b/b4q/inputs.py
+@@ -0,0 +1,46 @@
++"""Read just the five pinned Apple members via byte ranges or a local IPSW."""
++from pathlib import Path
++import argparse, hashlib, os, tempfile, tomllib, zipfile
++from shared import api, system, profile
++
++members = api['IPSW_SMALL']
++URL = api['IPSW_URL']
++def check(path, expected):
++    with path.open('rb') as f:
++        actual = hashlib.file_digest(f, 'sha256').hexdigest()
++    if actual != expected:
++        raise ValueError(f'Unexpected SHA-256 for {path.name}: {actual}')
++
++def fetch(local=None):
++    os.umask(0o077)
++    if URL != tomllib.loads(profile.read_text())['ipsw']['url']:
++        raise ValueError('Apple URL differs from the pinned profile')
++    system.mkdir(parents=True, exist_ok=True)
++    wanted = {}
++    for key, (name, sha) in members.items():
++        dest = system / (key+'.im4p')
++        if dest.exists():
++            check(dest,sha)
++        else:
++            wanted[key]=(name,sha)
++    if not wanted:
++        return
++    source = local or api['HttpRangeFile'](URL, readahead_bytes=256<<10, max_retries=3)
++    with zipfile.ZipFile(source) as z:
++        for key,(name,sha) in wanted.items():
++            entry = z.getinfo(name)
++            if z.namelist().count(name)!=1 or not 0<entry.file_size<=150<<20 or entry.compress_size>150<<20:
++                raise ValueError('Unexpected archive entry '+name)
++            print('Extract',key,entry.file_size,flush=True)
++            dest = system / (key+'.im4p')
++            with tempfile.TemporaryDirectory(dir=system) as tmp:
++                path = api['extract_ipsw_member'](z,name,Path(tmp)/'member')
++                check(path,sha)
++                os.link(path,dest)
++            print('PASS',key,'SHA-256',flush=True)
++if __name__=='__main__':
++    p=argparse.ArgumentParser(description=__doc__)
++    g=p.add_mutually_exclusive_group(required=True)
++    g.add_argument('--apple',action='store_true')
++    g.add_argument('--ipsw',type=Path)
++    fetch(p.parse_args().ipsw)
+diff --git a/b4q/kernel.sh b/b4q/kernel.sh
+new file mode 100755
+index 0000000..71408c5
+--- /dev/null
++++ b/b4q/kernel.sh
+@@ -0,0 +1,46 @@
++#!/bin/bash
++# Isolated rebuild. Preserve both the Yudi checkout and the original B4Q SDK.
++set -euo pipefail
++cd "$(dirname "$0")/../../.."
++export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin PYTHONDONTWRITEBYTECODE=1
++unset PYTHONHOME PYTHONPATH PYTHONOPTIMIZE
++umask 077
++shasum -a 256 -c phase4/ef/inputs.sha256
++p="$PWD/build/yudi-b4q/platform"
++mkdir -p "$p/phase4/ef" "$p/build/4ef/platform"
++for pair in 'sources' 'build/4ef/downloads'; do
++    if [ ! -e "$p/$pair" ]; then ln -s "$PWD/$pair" "$p/$pair"; fi
++    test "$p/$pair" -ef "$PWD/$pair"
++done
++cp phase4/ef/{support.sh,native-drivers.sh,early_cpu.py,kernel-check.sh,export.sh} "$p/phase4/ef/"
++python3 -B - "$p" <<'PY'
++from pathlib import Path
++import sys
++s=Path('phase4/ef/headers.sh').read_text()
++marker='export KERNEL_SDKROOT='
++assert s.count(marker)==1
++patches=['darwin26-syscalls','darwin26-kpi','darwin26-launch-constraint-kpi','darwin26-shared-region']
++ops=['git -C "$w" apply "$u/patches/xnu-12377/'+p+'.patch"' for p in patches]
++ops+=['git -C "$w" apply "$u/profiles/os/macos-27.3-26C5035r/patches/xnu-12377/macos-darwin26-kpi.patch"']
++(Path(sys.argv[1])/'phase4/ef/headers.sh').write_text(s.replace(marker,'\n'.join(ops)+'\n'+marker))
++PY
++port="$PWD/sources/b4q-macos/b4q"
++cd "$p"
++run_step() {
++    local log="$PWD/build/4ef/$1.log"
++    shift
++    echo "Running $*"
++    if ! bash "$@" > "$log" 2>&1; then
++        grep -E 'error:|Error |failed|Undefined' "$log" | head -20 | cut -c1-210 || true
++        tail -6 "$log" | cut -c1-170
++        exit 1
++    fi
++}
++run_step headers phase4/ef/headers.sh
++python3 -B "$port/stack.py" "$(cat build/4ef/sdkdir)"
++run_step support phase4/ef/support.sh
++run_step bootstrap phase4/ef/kernel-check.sh macosx
++run_step drivers phase4/ef/native-drivers.sh
++run_step link phase4/ef/kernel-check.sh macosx link
++bash phase4/ef/export.sh
++bash "$port/provider.sh"
+diff --git a/b4q/link.sh b/b4q/link.sh
+new file mode 100755
+index 0000000..5b944b1
+--- /dev/null
++++ b/b4q/link.sh
+@@ -0,0 +1,32 @@
++#!/bin/bash
++# Activate the original provider in a full collection, with the upstream
++# source provider present for standalone tests. Keep default POST enabled.
++set -euo pipefail
++cd "$(dirname "$0")/../../.."
++export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin PYTHONDONTWRITEBYTECODE=1
++export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0
++umask 077
++unset PYTHONHOME PYTHONPATH PYTHONOPTIMIZE
++root=$PWD
++cd build/yudi-b4q/platform
++w=$(cat build/4ef/sdkdir)
++u="$PWD/sources/UniXNU-core"
++python3 -B "$root/sources/b4q-macos/b4q/inner_build.py"
++python3 -B "$root/sources/b4q-macos/b4q/pthread.py"
++cp build/bringup/provider/build/libpthread-kernel/libpthread_kernel.a "$w/.deps/sdk/usr/local/lib/kernel/"
++python3 - <<'PY'
++from pathlib import Path
++p=Path('phase4/ef/kernel-check.sh')
++s=p.read_text()
++key='-lfirehose_kernel '
++assert s.count(key)==1 and s.count('-DXNU_ARM64_16K_PAGES=1')==1
++s=s.replace('XNU_EXTERNAL_KERNEL_ARCHIVES=', 'XNU_EXTERNAL_KERNEL_ARCHIVES=$libs/libB4QInner.a $libs/libpthread_kernel.a $libs/libcorecrypto_kernel_noasm-namespaced.a ')
++s=s.replace(key,key+'-Wl,-force_load,$libs/libB4QInner.a -Wl,-force_load,$libs/libpthread_kernel.a $libs/libcorecrypto_kernel_noasm-namespaced.a -Wl,-sectalign,__TEXT,__copyio_vectors,0x8 -Wl,-sectalign,__TEXT,__fips_hmacs,0x8 ')
++s=s.replace('-DXNU_ARM64_16K_PAGES=1','-DXNU_ARM64_16K_PAGES=1 -DXNU_SOURCE_CORECRYPTO14=1')
++Path('phase4/ef/provider-link.sh').write_text(s)
++PY
++bash phase4/ef/provider-link.sh macosx link >build/4ef/provider-link.log 2>&1 || { tail -16 build/4ef/provider-link.log | cut -c1-180; exit 1; }
++bash phase4/ef/export.sh
++cd build/4ef/kernel
++python3 -B "$u/scripts/seal-source-crypto-kernel.py" mach.development.bcm2837.unstripped.noctf --kernel-args '-v keepsyms=1 cpus=1 use_contiguous_hint=0'
++shasum -a 256 mach.development.bcm2837 mach.development.bcm2837.unstripped.noctf > SHA256SUMS
+diff --git a/b4q/provider.sh b/b4q/provider.sh
+new file mode 100755
+index 0000000..a5fbf5c
+--- /dev/null
++++ b/b4q/provider.sh
+@@ -0,0 +1,29 @@
++#!/bin/bash
++# Activate the original provider in a full collection, with the upstream
++# source provider present for standalone tests. Keep default POST enabled.
++set -euo pipefail
++cd "$(dirname "$0")/../../.."
++export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin PYTHONDONTWRITEBYTECODE=1
++export UNIXNU_XNU_ARCH=arm64e UNIXNU_IOS_VERSION=27.0
++umask 077
++unset PYTHONHOME PYTHONPATH PYTHONOPTIMIZE
++root=$PWD
++cd build/yudi-b4q/platform
++w=$(cat build/4ef/sdkdir)
++u="$PWD/sources/UniXNU-core"
++name=DEVELOPMENT_ARM64_BCM2837
++obj="$w/BUILD/kernel-macosx/$name"
++test -d "$obj"
++link=build/bringup/provider/build/xnu/ios-obj/$name
++if [[ -L "$link" && ! "$link" -ef "$obj" ]]; then
++    unlink "$link"
++fi
++python3 -B "$root/bringup/provider.py" >build/4ef/provider.log 2>&1
++tail -4 build/4ef/provider.log
++lib=libcorecrypto_kernel_noasm-namespaced.a
++cp "build/bringup/provider/build/corecrypto-2023/$lib" "$w/.deps/sdk/usr/local/lib/kernel/"
++for patch in trustcache-runtime-layout native-security-init source-corecrypto14-bootstrap; do
++    f="$u/patches/xnu-12377/$patch.patch"
++    if ! git -C "$w" apply --reverse --check "$f" 2>/dev/null; then git -C "$w" apply "$f"; fi
++done
++bash "$root/sources/b4q-macos/b4q/link.sh"
+diff --git a/b4q/pthread.py b/b4q/pthread.py
+new file mode 100644
+index 0000000..74a3ca9
+--- /dev/null
++++ b/b4q/pthread.py
+@@ -0,0 +1,33 @@
++"""Build the pinned pthread sources with UniXNU's registration and ABI audit on macOS."""
++import os, subprocess, sys, tomllib
++from pathlib import Path
++from shared import profile,core,project,build
++
++cfg=tomllib.loads(profile.read_text())
++revision=next(r['commit'] for r in cfg['source'] if r['name']=='libpthread')
++if revision!='1f4f5265b319111142f1bf3a27d4484ef5a98314':
++    raise SystemExit('Unexpected libpthread version')
++root=build/'platform'
++w=Path((root/'build/4ef/sdkdir').read_text().strip())
++base=root/'build/bringup/provider'
++sdk=w/'.deps/sdk'
++src=project/'sources/libpthread-539'
++os.environ.update(UNIXNU_LIBPTHREAD_COMMIT=revision,UNIXNU_IOS_VERSION='27.0',UNIXNU_XNU_ARCH='arm64e')
++patch=core/'patches/xnu-12377/source-pthread-bootstrap.patch'
++if subprocess.run(['git','-C',w,'apply','--reverse','--check',patch],stderr=subprocess.DEVNULL).returncode:
++    subprocess.run(['git','-C',w,'apply',patch],check=True)
++tool='build-libpthread-kernel.py'
++s=(core/'scripts'/tool).read_text()
++s=s.replace("ROOT / 'refer/libpthread'",f"Path({str(src)!r})")
++s=s.replace("ROOT / 'patches/libpthread'",f"Path({str(core/'patches/libpthread')!r})")
++s=s.replace('shutil.rmtree(WORK)',"raise SystemExit('Unexpected libpthread worktree')")
++s=s.replace("'clone', '--shared'", "'clone', '--no-local'")
++s=s.replace("ROOT / '.cache/xnu-work/bsd/kern/source_pthread_bootstrap.c'",f"Path({str(w/'bsd/kern/source_pthread_bootstrap.c')!r})")
++s=s.replace("ROOT / '.cache/fakeroot/System/Library/Frameworks/Kernel.framework/Versions/A'","Path(sdk) / 'System/Library/Frameworks/Kernel.framework/Versions/A'")
++s=s.replace("subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()",repr(str(sdk)))
++s=s.replace("'xcrun', '--sdk', 'iphoneos', 'clang'","'/usr/bin/clang'")
++s=s.replace("'-mkernel',","'-I'+sdk+'/usr/local/include','-I'+sdk+'/usr/include','-DXNU_ARM64_16K_PAGES=1','-DXNU_TARGET_OS_OSX','-mkernel',")
++s=s.replace("ARM64/iOS 17 audit","arm64e/iOS 27 object audit")
++path=base/'scripts'/tool
++path.write_text(s)
++subprocess.run([sys.executable,'-B',path],check=True)
+diff --git a/b4q/shared.py b/b4q/shared.py
+new file mode 100644
+index 0000000..6e6855c
+--- /dev/null
++++ b/b4q/shared.py
+@@ -0,0 +1,45 @@
++# SPDX-License-Identifier: BSD-2-Clause-Patent
++"""Load only the side-effect-free subset of the pinned Yudi installer on a Mac."""
++import ast
++import hashlib
++import os
++from pathlib import Path
++import re
++import struct
++import time
++import urllib.request
++import zipfile
++
++repo = Path(__file__).resolve().parents[1]
++project = repo.parents[1]
++core = project/'sources/UniXNU-core'
++profile = core/'profiles/os/macos-27.3-26C5035r/profile.toml'
++system = project/'private/system/26C5035r'
++build = project/'build/yudi-b4q'
++source = repo/'installer/backend/yudi_assemble.py'
++# Avoid importing boot_slot, target root paths, UI or any partition operations.
++def subset():
++    raw = source.read_bytes()
++    if hashlib.sha256(raw).hexdigest() != '63cf7cff1fb3d96f94b40afc8de0886bef5d73f2a0994500ceca18c806ed6eb7':
++        raise RuntimeError('Review Yudi installer changes before refreshing the pin')
++    names = {'IPSW_URL', 'IPSW_SMALL', 'SHNG_VOLUMES', 'SHNGROOT_TOTAL_BYTES',
++             'write_all', 'official_apple_url', 'AppleRedirect', 'HttpRangeFile',
++             'parse_im4p_payload', 'extract_ipsw_member', 'build_shngroot_v2_header',
++             'verify_shngroot_v2_header'}
++    nodes = []
++    for node in ast.parse(raw).body:
++        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
++            key = node.targets[0].id
++        elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
++            key = node.name
++        else:
++            continue
++        if key in names:
++            nodes.append(node)
++            names.remove(key)
++    if names:
++        raise RuntimeError(f'Incomplete installer subset: {names}')
++    env = dict(globals())
++    exec(compile(ast.Module(nodes, type_ignores=[]), str(source), 'exec'), env)
++    return env
++api = subset()
+diff --git a/b4q/simulate.py b/b4q/simulate.py
+new file mode 100644
+index 0000000..6e71fdf
+--- /dev/null
++++ b/b4q/simulate.py
+@@ -0,0 +1,109 @@
++"""Rehearse a strictly linked B4Q collection on TCG only. Uses a disposable synthetic disk."""
++import contextlib,json,os,re,resource,subprocess as sp,sys
++from assemble import Image,build,project,system,native_name,check,digest,require,KC_SHA,verify
++os.chdir(project)
++sys.path[:0]=[str(project/'phase4'),str(project/'bringup')]
++import b4q_profile
++from inner_board import profile
++from adt import adapt,parse_adt,serialize_adt
++from pack import pack
++import capture
++import trace as trace_module
++
++def limit():
++    resource.setrlimit(resource.RLIMIT_FSIZE,(48<<20,48<<20))
++
++def run():
++    os.umask(0o077)
++    src=build/'platform/build/4ef/kernel'/native_name
++    folder=build/'darwin26'/digest(src.read_bytes())[:16]
++    out=folder/'simulation'
++    out.mkdir(exist_ok=True)
++    recipe=json.loads((folder/'recipe.json').read_text())
++    require(recipe['native_sha256']==digest(src.read_bytes()),'Unexpected kernel')
++    image=verify(folder,recipe)
++    k=image.data
++    check(system/'kernelcache.decompressed',KC_SHA)
++    entry=Image(k,image.entries['com.apple.kernel'][1])
++    symbols=entry.symbols()
++    # Keep PCs in other kexts from being labelled as distant XNU symbols.
++    for bundle,(_,at) in image.entries.items():
++        if bundle=='com.apple.kernel':continue
++        for seg in Image(k,at).segments:
++            if seg['name']=='__TEXT_EXEC' and seg['size']:
++                symbols.setdefault(seg['va'],[bundle])
++    with (out/'symbols.txt').open('w') as f:
++        for addr, names in sorted(symbols.items()):
++            for name in names:
++                f.write(f'{addr:016x} S {name}\n')
++    require('_halt_all_cpus' in (out/'symbols.txt').read_text(),'Collection lacks debug symbols')
++    phase=project/'build/phase4'
++    tc=(system/'kernel.macho.trustcache').read_bytes()
++    dummy=phase/'synthetic-stage'
++    for sim in (False,True):
++        adt=adapt(b4q_profile.make_adt(out,image.base,sim=sim),sim)
++        tree=parse_adt(adt)
++        tree.find('/chosen').set_property('b4q-inner-v1',profile())
++        if sim:
++            # QEMU virt has no Apple CTRR. Declare this to the development kernel.
++            tree.find('/chosen').set_property('kernel-ctrr-to-be-enabled',bytes(4))
++        adt=serialize_adt(tree)
++        require(len(adt)<16384,'B4Q ADT overflow')
++        label='virt' if sim else 'b4q'
++        (out/(label+'.adt')).write_bytes(adt)
++        data=pack([k,adt,(dummy/'scratch-data.img').read_bytes(),tc,
++                   (dummy/'kernel.macho.gpuaddon').read_bytes(),(dummy/'kernel.macho.vroot').read_bytes()])
++        payload=out/'diagnostic.initrd'
++        payload.write_bytes(data)
++        if not sim:
++            result=sp.run([phase/'host',project/'private/4ef/live.raw',payload,'--plan-only'],timeout=20,
++                          text=True,capture_output=True)
++            print('Samsung plan-only diagnostic',result.returncode,result.stdout[:320],result.stderr[:200])
++            (out/'plan.log').write_text(result.stdout+result.stderr)
++            require(result.returncode==0 and 'b4q plan:' in result.stdout,'Board rejected payload')
++        del data
++    # Use a separate virtual memory description. No device access, network, or real disks.
++    dts=(project/'phase4/qemu.dts').read_text().replace('0x30000000','0x80000000')
++    sp.run(['dtc','-I','dts','-O','dtb','-o',out/'virt.dtb','-'],input=dts.encode(),check=True)
++    cmd=['qemu-system-aarch64','-machine','virt,virtualization=off,secure=off,gic-version=3',
++         '-icount','shift=0,sleep=off','-accel','tcg','-cpu','cortex-a710','-m','2048M','-smp','1',
++         '-nographic','-nic','none','-nodefaults','-monitor','none','-serial','file:'+str(out/'uart.log'),
++         '-no-reboot','-kernel',project/'build/bringup/display.bin','-dtb',out/'virt.dtb','-initrd',payload,
++         '-d','in_asm,int','-D',out/'xnu.trace','-S','-qmp','stdio']
++    with sp.Popen(cmd,stdin=sp.PIPE,stdout=sp.PIPE,preexec_fn=limit,bufsize=0) as p:
++        try:
++            capture.snapshot(out,p)
++            p.wait(timeout=5)
++        finally:
++            if p.poll() is None:p.kill()
++            print('UART', (out/'uart.log').read_text()[:200])
++    require(p.returncode==0 and 'DarwinEnter' in (out/'uart.log').read_text(),'Handoff rejected')
++    capture.encode(out)
++    trace_module.out=out
++    with (out/'trace-summary.txt').open('w') as f,contextlib.redirect_stdout(f):
++        stages=trace_module.report()
++    pcs=set(re.findall(rb'^0x([0-9a-f]+):',(out/'xnu.trace').read_bytes(),re.M))
++    exact={name:hex(addr) for addr,names in symbols.items() for name in names
++           if f'{addr:x}'.encode() in pcs}
++    tests=['_b4q_start','_b4q_read10','_b4q_decode','_b4q_gpu_rehearse','_b4q_inner_pass','_b4q_root_demo','_b4q_root_pass']
++    milestones=tests+['_arm_init','_SecureDTInit','_kernel_bootstrap_thread','_image4_v2_interface_register',
++                '_trust_cache_runtime_init','_load_static_trust_cache','_bsd_init','_pthread_kext_register','_pthread_init','_IOFindBSDRoot',
++                '_vfs_mountroot','_bsd_init_task','_panic']
++    observed=[sym for sym in milestones if sym in exact]
++    print('Observed',', '.join(observed))
++    status=json.loads((out/'status.json').read_text())
++    detail=dict(cpu='cortex-a710',target='QEMU virt',native_sha256=recipe['native_sha256'],
++                candidate_sha256=digest(k),observed=observed,panic_format=status.get('panic_format'),
++                translated_entries={sym:exact[sym] for sym in observed},
++                waiting_for_service=any('waitForMatchingServiceWithToken' in n for n in stages),
++                synthetic_root=True,hardware_boot_verified=False,deployable=False)
++    (out/'diagnostic.json').write_text(json.dumps(detail,indent=2)+'\n')
++    require(set(tests)<=set(observed),'Inner panel diagnostics incomplete')
++    print('PASS B4Q UFS READ(10), Pong SHNGROOT + 512B read across 4K, STM event, A730 page tables and PM4 in XNU (memory only)')
++    require({'_image4_v2_interface_register','_trust_cache_runtime_init','_bsd_init',
++             '_pthread_kext_register','_IOFindBSDRoot'}<=set(observed),'Regression before root search')
++    require('_panic' not in stages and status['_debugger_panic_str']=='0x0','Panic during sampling')
++    print('PASS root-device search, no panic observed during sampling')
++    print('Panic format:',str(detail['panic_format'])[:180])
++    print('DIAGNOSTIC ONLY, synthetic root and GPU data. No deployment.')
++if __name__=='__main__':run()
+diff --git a/b4q/sources.sha256 b/b4q/sources.sha256
+new file mode 100644
+index 0000000..e112245
+--- /dev/null
++++ b/b4q/sources.sha256
+@@ -0,0 +1,36 @@
++f913c1c834736e0226ffbc510b5943ff5bef8ff3a3022838b250c0ff0a8cabf4  sources/XnuPrelink/emit_prelink.py
++ed98bb6718497e3a05cfaabef318b81bdad78b98260ada5ae89930e141fcda61  sources/XnuPrelink/fileset_emit.py
++3cb3a835d28fd2a345d5f5e1e1a60feb6c8cdddf63206690eeb2999b40d41de1  sources/XnuPrelink/fileset_layout.py
++d87f4f10aeb306466948719f1674f26877b71bb1c60a4d8535687d2e1ff1a007  sources/XnuPrelink/fileset_match.py
++6c6bd6cdf8f4029c13afb8c116d8069fbd8ed8f408ef66dec0b90b51fdc3da80  sources/XnuPrelink/fileset_names.py
++ee4558109dacd75202a439329514c5aedaacad6dafe25952133a780def34e8c7  sources/XnuPrelink/fileset_segmented.py
++d256a5714846268554493de069f53b896d3d17e3afcd0ec343fb938734832ca1  sources/XnuPrelink/fileset_shape.py
++fb7a8bab0ed57a1c74ebe44476b518017d1d040031241e85abdb198c851f59dc  sources/XnuPrelink/kc_image.py
++9d4ac10148dd4b146bc67f4ad27ef1b243a8ae3a9fb9d6b71f4d4f8a3e5903c3  sources/XnuPrelink/native_prelink.py
++bd330716f1b141240e50b57dcf2700af4049b58cbe66ecdecc62144deb5047a8  sources/UniXNU-core/scripts/build-libpthread-kernel.py
++1d0dfaf7b4ef550f9facea04bf25f64d1d8dabdc8668d5b61d3a52a0e4e76efa  sources/UniXNU-core/scripts/build-corecrypto-14.py
++b8f304c8d88ffa3f49277f407d1aa72734944cacd59c58d010609744af24c0a3  sources/UniXNU-core/scripts/seal-source-crypto-kernel.py
++f2351aebc029a69673ead76e1a0b49845fd940e285da82cd693a89084991c4bf  sources/UniXNU-core/scripts/kernel_target.py
++1347d93c030c08cd76ce3aab54a0174cb682ddeb0c5b08c168e5ca7899131fa7  sources/UniXNU-core/scripts/xnu_symbols.py
++e07db8de4ca0bd7f827fd0340482496e5ece1c47e02175771f123e6603aea26d  sources/UniXNU-core/patches/libpthread/explicit-kernel-address.patch
++ff00540665aadcf36caa3a42c81f6b2456d710171caf49a43146ceb42dd609a3  sources/UniXNU-core/patches/xnu-12377/darwin26-kpi.patch
++b83a0d1657e5f72eb33778daf7199fe6ace5ae2efacc8720a263154619ea2749  sources/UniXNU-core/patches/xnu-12377/darwin26-launch-constraint-kpi.patch
++2f936e9d87d2724f569e43e1847c13a3cd4859eb0ec0f8fbb6956ae1bd779723  sources/UniXNU-core/patches/xnu-12377/darwin26-shared-region.patch
++2ab24cdeccf66df94590b6054eeec54054769e59c99769859a557f3eb385d438  sources/UniXNU-core/patches/xnu-12377/darwin26-syscalls.patch
++03f8feda7480bd915ca19d1f040ed590c8474847de89b237914de3f6673b2943  sources/UniXNU-core/patches/xnu-12377/native-security-init.patch
++7f678a620312094e5a31fb98659a01ba0e6e6318658e329feb16e4e006f614dd  sources/UniXNU-core/patches/xnu-12377/source-corecrypto14-bootstrap.patch
++b97b7e63cf1fa89f1d931e961963d2f91665e13b4a782c421ca63e93b1b901e6  sources/UniXNU-core/patches/xnu-12377/source-pthread-bootstrap.patch
++389238acb4e12e5ecdd11295aeb46ade69923439e76483250569e4155046432b  sources/UniXNU-core/patches/xnu-12377/trustcache-runtime-layout.patch
++6b1c6b053d768fb5a7d992f713fe115195f7d6cc4eb6bb922802fe423bfbbe80  sources/UniXNU-core/profiles/os/macos-27.3-26C5035r/profile.toml
++329377813816cefb7546b7e3f79933dffe24ea5e75a4f4df569453137ee01781  sources/UniXNU-core/profiles/os/macos-27.3-26C5035r/patches/xnu-12377/macos-darwin26-kpi.patch
++9b728dd731afaec5b3227cf357efe9eee04835a94e219fe732af1a2a4135f363  build/A730-reference/gpu_abi.h
++d2d571be74000871e234219ab3557ea13c8b376a75e9ac499d88a0608a98f05d  build/A730-reference/kernel/GpuHardware.h
++311fda0f5b54da1d9947fa99d65931ad77dd83f831b36bd0efbea304e0e30e0e  build/A730-reference/kernel/GpuPlatform.h
++69288c3d9fb4ea759bb668e3c6c3bf1aa82058cb6dedff7403a2453a682bc3fa  build/A730-reference/kernel/ArmSmmu4K/ArmSmmu4K.h
++db479d47b5c21de2ab7eda47149d2d57d3bde5bcf5c8af70e30e7587769fb44d  build/A730-reference/kernel/ArmSmmu4K/ArmSmmu4KPaged.h
++b9d5cb623d9945849c19a373b1f57ef3f603f22a0cad2befde2da44393475af8  build/A730-reference/kernel/ArmSmmu4K/ArmSmmu4KPaged.c
++c4b0227859a1e771c5f349524b718b08444f518ef960bfa4b50f6fd4ab30ad2f  sources/AdrenoPM4/AdrenoPM4.c
++86f4e84eece0f2e67f786d03cea8b82c696377fc5af9f890dd164bbfe24abd29  sources/AdrenoPM4/AdrenoPM4.h
++4a0895fce2baab28348c085163ab776b877e13b52e2e254132bec0c920a32cc7  sources/b4q-macos/package/YudiTurnipA730.cpp
++a188e7886917d5b8e02f6e7dbab648f5b6ca798584557f1216f5abfcdde67ea9  sources/b4q-macos/b4q/inner/pong/RootLayout.h
++05c165bc08f9a4100eacdbe301b366a25e4468b24e7c6d270a6a09647f44505a  sources/b4q-macos/b4q/inner/edk2/BlockIo.h
+diff --git a/b4q/stack.py b/b4q/stack.py
+new file mode 100644
+index 0000000..3c4eafa
+--- /dev/null
++++ b/b4q/stack.py
+@@ -0,0 +1,13 @@
++"""Export the stack alignment XnuPrelink expects, using the 16K Yudi stack layout."""
++from pathlib import Path
++import sys
++p=Path(sys.argv[1])/'osfmk/kern/stack.c'
++text=p.read_text()
++decl='static SECURITY_READ_ONLY_LATE(vm_offset_t)  stack_addr_mask;'
++mask='stack_addr_mask = roundup_pow2(kernel_stack_size) - 1;'
++if text.count(decl)!=1 or text.count(mask)!=1:
++    raise SystemExit('Unsupported kernel stack allocator')
++if 'unixnu_kernel_stack_shift' not in text:
++    text=text.replace(decl,decl+'\nSECURITY_READ_ONLY_LATE(uint32_t) unixnu_kernel_stack_shift;')
++    text=text.replace(mask,mask+'\n\tunixnu_kernel_stack_shift = (uint32_t)flsll(stack_addr_mask);')
++    p.write_text(text)
+diff --git a/b4q/test_port.py b/b4q/test_port.py
+new file mode 100644
+index 0000000..e445729
+--- /dev/null
++++ b/b4q/test_port.py
+@@ -0,0 +1,54 @@
++"""Offline checks. No device, network, target partitions or real volume operations."""
++import tempfile
++import unittest
++from pathlib import Path
++from assemble import api, cfg, check, digest, pre, prelink_command, system, valid_like_the_loader
++
++class Port(unittest.TestCase):
++    def test_pinned_component(self):
++        with tempfile.TemporaryDirectory() as d:
++            p=Path(d)/'sample'
++            p.write_bytes(b'changed')
++            with self.assertRaises(ValueError):
++                check(p,digest(b'original'))
++
++    def test_trust_format(self):
++        blob=(system/'kernel.macho.trustcache').read_bytes()
++        self.assertTrue(valid_like_the_loader(blob))
++        self.assertFalse(valid_like_the_loader(blob[:-1]))
++        self.assertFalse(valid_like_the_loader(blob[:4]+bytes(4)+blob[8:]))
++
++    def test_recipe(self):
++        cmd=prelink_command(pre,'tool','input','apple','output',16384)
++        self.assertNotIn('--allow-missing',cmd)
++        self.assertEqual(cmd[cmd.index('--page-size')+1],'16384')
++        self.assertEqual(cmd[cmd.index('--early-security-init')+1],pre['early_security_init'])
++        self.assertIn('com.apple.security.AppleImage4',cmd)
++        self.assertIn('com.apple.driver.AppleUSBDeviceNCM',cmd)
++        self.assertEqual(cmd.count('--root'),84)
++
++    def test_no_installer(self):
++        self.assertNotIn('boot_slot',api)
++        self.assertNotIn('subprocess',api)
++        with self.assertRaises(ValueError): api['official_apple_url']('https://apple.com.example.org/example')
++        self.assertTrue(api['official_apple_url'](api['IPSW_URL']))
++
++    def test_layout(self):
++        windows,objects=[],[]
++        for name,_,_,uuid,size,off,table,table_size,sha in api['SHNG_VOLUMES']:
++            self.assertEqual(cfg['root'][name.lower()+'_volume_uuid'],uuid)
++            self.assertEqual(cfg['root'][name.lower()+'_image_sha256'],sha)
++            windows.append((name,off,size,bytes.fromhex(sha)))
++            # Synthetic table digests are used only in this in-memory format test.
++            objects.append((name+'.vroot',table,table_size,bytes(32)))
++        hdr=api['build_shngroot_v2_header'](windows,objects)
++        verify=api['verify_shngroot_v2_header']
++        self.assertEqual(len(verify(hdr)),6)
++        with self.assertRaises(RuntimeError):
++            verify(hdr[:-1]+bytes([hdr[-1]^1]))
++        objects[0]=(objects[0][0],windows[0][1],objects[0][2],objects[0][3])
++        with self.assertRaisesRegex(RuntimeError,'overlaps'):
++            verify(api['build_shngroot_v2_header'](windows,objects))
++
++if __name__=='__main__':
++    unittest.main(verbosity=2)
+diff --git a/scripts/local_prelink_yudi.py b/scripts/local_prelink_yudi.py
+index f8790fd..93c956f 100644
+--- a/scripts/local_prelink_yudi.py
++++ b/scripts/local_prelink_yudi.py
+@@ -108,6 +108,47 @@ def patch_msr_nop(path: Path) -> None:
+         print("No MSR 0xd51be228 hits found (0 patched)")
+ 
+ 
++def prelink_command(prelink, tool, patched_native, kernelcache, output, page_size):
++    """Shared collection assembly. Firmware and board-specific edits stay with the caller."""
++    cmd = [
++        sys.executable,
++        str(tool),
++        "--kernel",
++        str(patched_native),
++        "--prelinked",
++        str(kernelcache),
++        "--slide",
++        str(prelink.get("slide", "0x0")),
++        "--page-size",
++        str(page_size),
++        "--output",
++        str(output),
++    ]
++    roots = list(prelink["roots"])
++    for extra_root in (
++        "com.apple.driver.usb.networking",
++        "com.apple.driver.AppleUSBDeviceNCM",
++        "com.apple.driver.usb.cdc",
++        "com.apple.driver.usb.cdc.ncm",
++        "com.apple.driver.usb.cdc.ecm",
++        "com.apple.driver.usb.ethernet.asix",
++        "com.apple.driver.usb.realtek8153patcher",
++    ):
++        if extra_root not in roots:
++            roots.append(extra_root)
++    for root in roots:
++        cmd += ["--root", root]
++    esi = prelink.get("early_security_init")
++    if esi:
++        if isinstance(esi, str):
++            cmd += ["--early-security-init", esi]
++        else:
++            for item in esi:
++                cmd += ["--early-security-init", item]
++
++    return cmd
++
++
+ def main() -> None:
+     ap = argparse.ArgumentParser(description=__doc__)
+     ap.add_argument("--unprelinked", required=True, type=Path, help="Downloaded mach.development.bcm2837.unstripped.noctf")
+@@ -141,42 +182,8 @@ def main() -> None:
+     profile = tomllib.loads(profile_path.read_text())
+     prelink = profile["kernel"]["prelink"]
+ 
+-    cmd = [
+-        sys.executable,
+-        str(args.unixnu_dir / prelink["tool"]),
+-        "--kernel",
+-        str(patched_native),
+-        "--prelinked",
+-        str(args.kernelcache),
+-        "--slide",
+-        str(prelink.get("slide", "0x0")),
+-        "--page-size",
+-        str(args.page_size),
+-        "--output",
+-        str(args.output),
+-    ]
+-    roots = list(prelink["roots"])
+-    for extra_root in (
+-        "com.apple.driver.usb.networking",
+-        "com.apple.driver.AppleUSBDeviceNCM",
+-        "com.apple.driver.usb.cdc",
+-        "com.apple.driver.usb.cdc.ncm",
+-        "com.apple.driver.usb.cdc.ecm",
+-        "com.apple.driver.usb.ethernet.asix",
+-        "com.apple.driver.usb.realtek8153patcher",
+-    ):
+-        if extra_root not in roots:
+-            roots.append(extra_root)
+-    for root in roots:
+-        cmd += ["--root", root]
+-    esi = prelink.get("early_security_init")
+-    if esi:
+-        if isinstance(esi, str):
+-            cmd += ["--early-security-init", esi]
+-        else:
+-            for item in esi:
+-                cmd += ["--early-security-init", item]
+-
++    cmd = prelink_command(prelink, args.unixnu_dir / prelink["tool"], patched_native,
++                          args.kernelcache, args.output, args.page_size)
+     print("Running XnuPrelink:", " ".join(cmd[:8]), f"... ({len(prelink['roots'])} roots)")
+     subprocess.run(cmd, check=True)
+     patch_msr_nop(args.output)

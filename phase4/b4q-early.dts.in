@@ -1,0 +1,34 @@
+// XNU-facing source, NOT the FDT passed by Samsung ABL.
+// Board facts from ios-b4q/docs/b4q-hardware.md. Only export the virtual timer.
+/dts-v1/;
+/ {
+    model = "Samsung Galaxy Z Flip4 (offline)";
+    compatible = "samsung,b4q", "qcom,sm8475";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    cpus {
+        #address-cells = <2>;
+        #size-cells = <0>;
+        timebase-frequency = <19200000>;
+@CPUS@
+    };
+    psci { compatible = "arm,psci-1.0"; method = "smc"; };
+    memory@@ADDR@ { device_type = "memory"; reg = <@REG@>; };
+    intc: interrupt-controller@17100000 {
+        device_type = "interrupt-controller";
+        compatible = "arm,gic-v3";
+        unixnu,adt-name = "intc";
+        #address-cells = <0>;
+        #interrupt-cells = <3>;
+        interrupt-controller;
+        redistributor-stride = <0 0x40000>;
+        reg = <0 0x17100000 0 0x10000>, <0 0x17180000 0 0x200000>;
+    };
+    timer {
+        compatible = "arm,armv8-timer";
+        unixnu,adt-name = "timer";
+        interrupt-parent = <&intc>;
+        interrupts = <1 11 4>;
+        clock-frequency = <19200000>;
+    };
+};

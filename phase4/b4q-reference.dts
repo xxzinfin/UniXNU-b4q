@@ -1,0 +1,46 @@
+// Reconstructed from ios-b4q/docs/b4q-hardware.md. Offline test only, NOT a Samsung DTB.
+// The initrd, memory map, and reserved top range are fixtures, not current measurements.
+/dts-v1/;
+/ {
+    compatible = "samsung,b4q", "qcom,sm8475";
+    model = "Galaxy Z Flip4 b4q offline fixture";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    chosen {
+        linux,initrd-start = <0 0x90000000>;
+        linux,initrd-end = <0 0x90004000>;
+    };
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0 0x80000000 0 0x80000000>, <8 0 1 0x80000000>;
+    };
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        framebuffer@b8000000 {
+            label = "cont_splash_region";
+            reg = <0 0xb8000000 0 0x2b00000>;
+            no-map;
+        };
+        guard@93d300000 {
+            reg = <9 0x3d300000 0 0x42d00000>;
+            no-map;
+        };
+    };
+    psci { compatible = "arm,psci-1.0"; method = "smc"; };
+    intc: interrupt-controller@17100000 {
+        compatible = "arm,gic-v3";
+        #address-cells = <0>;
+        #interrupt-cells = <3>;
+        interrupt-controller;
+        redistributor-stride = <0 0x40000>;
+        reg = <0 0x17100000 0 0x10000>, <0 0x17180000 0 0x200000>;
+    };
+    timer {
+        compatible = "arm,armv8-timer";
+        interrupt-parent = <&intc>;
+        interrupts = <1 13 4>, <1 14 4>, <1 11 4>, <1 12 4>;
+        clock-frequency = <19200000>;
+    };
+};

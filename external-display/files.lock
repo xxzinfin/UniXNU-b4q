@@ -1,0 +1,13 @@
+bedc0e8009bf23aac3ff0d64ae5fd8bf41732443  kernel_platform/msm-kernel/drivers/usb/typec/manager/usb_typec_manager_notifier.c
+e3481a22125ca7f71326d671248116d14062cc56  kernel_platform/msm-kernel/drivers/usb/typec/maxim/max77705_alternate.c
+d5be46fc6f7094152413da0b758a0e31d1a9c4f8  kernel_platform/msm-kernel/drivers/usb/typec/maxim/max77705_usbc.c
+aff0583d7628c97693b6ee14f1cec0e36bbd204b  vendor/qcom/opensource/display-drivers/msm/dp/dp_display.c
+8e33d74a38377408235c0c48b3df2fc0dd14b651  vendor/qcom/opensource/display-drivers/msm/dp/dp_aux.c
+fba55ccd426d76148f1e5fbd40f45c4b49d6ce47  vendor/qcom/opensource/display-drivers/msm/dp/dp_hpd.c
+ba3814c72dab626f4f44edb2a361586ece5c014c  vendor/qcom/opensource/display-drivers/msm/dp/dp_altmode.c
+5f7a424c8d165fb4b5cf91f9dc233d594610ed98  vendor/qcom/opensource/display-drivers/msm/sde/sde_kms.c
+7db68396ec03005ace1c9c5aef9678c11e8443df  vendor/qcom/opensource/display-drivers/msm/Kbuild
+a7d004f125857a01e5b9bb1b424f61ba694248a0  vendor/qcom/opensource/display-drivers/config/gki_waipiodisp.conf
+247757625935da6cd9afbea974122d4f02ff65c2  vendor/qcom/opensource/display-drivers/config/gki_waipiodispconf.h
+7b1f8d45dea71f1213907bc7b572f0917aa1a8f4  comparison/q4q_osrc_defconfig
+aac27e79edb1820e31444ebb9e0dd554e51760ff  vendor/qcom/opensource/display-drivers/msm/msm_drv.c

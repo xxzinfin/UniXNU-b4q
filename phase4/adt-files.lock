@@ -1,0 +1,5 @@
+f63d2a6e4c80c3bf8d44b047458468289927593d LICENSE
+5d24fac902ff5bfb782c1cea9c4063740080db18 scripts/unixnu/__init__.py
+b376aa4224429e9d1f9d3c9de7342984e80a0a2c scripts/unixnu/util.py
+5ce331796d3b0eb1cf859ba86bec005b4d8ca13a scripts/unixnu/devicetree.py
+9fd2f063654170dd4654e814e6c825e373941175 profiles/os/macos-27.3-26C5035r/profile.toml

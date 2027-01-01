@@ -1,0 +1,29 @@
+{
+  "cpu": "cortex-a710",
+  "target": "QEMU virt",
+  "candidate_sha256": "1c2e222c3e9127276393302fe40c095646fc7e620ff27f041ea6c4cd7e3d5b18",
+  "observed": [
+    "_b4q_start",
+    "_b4q_read10",
+    "_b4q_decode",
+    "_b4q_gpu_rehearse",
+    "_b4q_inner_pass",
+    "_b4q_root_demo",
+    "_b4q_root_pass",
+    "_arm_init",
+    "_SecureDTInit",
+    "_kernel_bootstrap_thread",
+    "_image4_v2_interface_register",
+    "_trust_cache_runtime_init",
+    "_load_static_trust_cache",
+    "_bsd_init",
+    "_pthread_kext_register",
+    "_pthread_init",
+    "_IOFindBSDRoot"
+  ],
+  "panic_format": null,
+  "waiting_for_service": true,
+  "synthetic_root": true,
+  "hardware_boot_verified": false,
+  "deployable": false
+}
